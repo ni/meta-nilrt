@@ -40,6 +40,9 @@ BAD_RECOMMENDATIONS:append:pn-${PN} = " shared-mime-info *-lic util-linux-lastlo
 
 IMAGE_LINGUAS:remove = "ja-jp.windows-31j zh-cn.cp936"
 
+PACKAGE_WRITE_DEPS:append = " ${@bb.utils.contains('DISTRO_FEATURES','systemd','systemd-systemctl-native','',d)}"
+DEPENDS:append = " ${@bb.utils.contains('DISTRO_FEATURES','systemd','systemd-systemctl-native','',d)}"
+
 # Do not allow python to be installed into safemode ramdisk due to size
 PACKAGE_EXCLUDE += "python-core python3-core"
 
@@ -66,14 +69,16 @@ bootimg_fixup () {
 	rm -rf "${IMAGE_ROOTFS}/var/lib/opkg/lists"
 }
 
+USERFS_MOUNT_OPTIONS = "${@bb.utils.contains('INIT_MANAGER', 'systemd', 'defaults,noauto,nofail', 'defaults', d)}"
+
 bootimg_fixup_x64 () {
 	echo "LABEL=nibootfs /boot ext4 sync 0 0" >> "${IMAGE_ROOTFS}/etc/fstab"
 	echo "LABEL=niconfig /etc/natinst/share ext4 sync 0 0" >> "${IMAGE_ROOTFS}/etc/fstab"
-	echo "LABEL=nirootfs /mnt/userfs ext4 defaults 0 0" >> "${IMAGE_ROOTFS}/etc/fstab"
+	echo "LABEL=nirootfs /mnt/userfs ext4 ${USERFS_MOUNT_OPTIONS} 0 0" >> "${IMAGE_ROOTFS}/etc/fstab"
 }
 
 bootimg_fixup_arm () {
-	echo "ubi1:rootfs /mnt/userfs ubifs defaults 0 0" >> "${IMAGE_ROOTFS}/etc/fstab"
+	echo "ubi1:rootfs /mnt/userfs ubifs ${USERFS_MOUNT_OPTIONS} 0 0" >> "${IMAGE_ROOTFS}/etc/fstab"
 }
 
 IMAGE_PREPROCESS_COMMAND += " bootimg_fixup; "
