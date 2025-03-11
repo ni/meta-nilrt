@@ -1,0 +1,16 @@
+[Unit]
+Description=Set reboot type for National Instruments controllers
+DefaultDependencies=no
+# Reverse stop ordering keeps the boot and temporary filesystems available.
+After=local-fs.target boot.mount tmp.mount
+Before=sysinit.target nisetbootmode.service shutdown.target systemd-reboot.service reboot.target
+Conflicts=reboot.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/true
+ExecStop=/lib/systemd/scripts/nisetreboottype
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target
