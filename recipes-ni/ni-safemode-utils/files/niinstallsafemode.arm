@@ -20,12 +20,16 @@ restore_defbit_on_failure=no
 ver_cmp=/usr/local/natinst/bin/nicompareversion
 mount_point="/boot"
 source_file="$1"
-tmp_dir_new=$(mktemp -d -t new-safemode.XXXXXX)
 itb="linux_safemode.itb"
 defbit="default.bit.*"
 
 # Bail out on first error
 set -o errexit
+
+if [ -d /run/systemd/system ]; then
+	source /usr/share/ni-shutdown-guard/inhibit-shutdown.sh
+	inhibit_shutdown "$@"
+fi
 
 cleanup()
 {
@@ -76,6 +80,7 @@ get_fdt_prop()
 
 [ -x /sbin/fdtview ]
 
+tmp_dir_new=$(mktemp -d -t new-safemode.XXXXXX)
 trap cleanup INT TERM EXIT
 
 # Require 200k of free space on /boot before attempting a firmware upgrade

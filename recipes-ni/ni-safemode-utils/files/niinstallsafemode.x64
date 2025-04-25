@@ -18,7 +18,6 @@ esac
 ver_cmp=/usr/local/natinst/bin/nicompareversion
 mount_point="/boot"
 source_file="$1"
-tmp_dir=$(mktemp -d -t new-safemode.XXXXXX)
 kernel="bzImage"
 ramdisk="ramdisk.gz"
 grub_bootimage_cfg="bootimage.cfg"
@@ -26,6 +25,11 @@ bootimage_data="bootimage.ini"
 
 # Bail out on first error
 set -o errexit
+
+if [ -d /run/systemd/system ]; then
+	source /usr/share/ni-shutdown-guard/inhibit-shutdown.sh
+	inhibit_shutdown "$@"
+fi
 
 cleanup()
 {
@@ -51,6 +55,7 @@ check_version()
 	fi
 }
 
+tmp_dir=$(mktemp -d -t new-safemode.XXXXXX)
 trap cleanup INT TERM EXIT
 
 tar -xzf $source_file -C $tmp_dir
