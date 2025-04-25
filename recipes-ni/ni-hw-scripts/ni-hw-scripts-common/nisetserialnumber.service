@@ -1,0 +1,14 @@
+[Unit]
+Description=NI Set Serial Number
+DefaultDependencies=no
+Requires=ni-modules-autoload.service systemd-udev-trigger.service
+After=ni-modules-autoload.service systemd-udev-trigger.service
+Before=basic.target
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/udevadm settle
+ExecStart=/usr/lib/systemd/scripts/nisetserialnumber start
+
+[Install]
+WantedBy=basic.target
