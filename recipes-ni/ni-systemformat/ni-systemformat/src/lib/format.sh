@@ -445,20 +445,71 @@ function print_root_fstype()
 }
 
 
+function _sshd_uses_systemd() {
+	[ "$OSMODE" != restore ] && [ -d /run/systemd/system ]
+}
+
+
+function _select_sshd_systemd_unit() {
+	local unit unit_files state
+	for unit in sshd.socket sshd.service; do
+		if systemctl is-active --quiet "$unit"; then
+			echo "$unit"
+			return 0
+		fi
+	done
+
+	unit_files=$(systemctl list-unit-files --no-legend --no-pager sshd.socket sshd.service) || return
+	while read -r unit state; do
+		case "$unit" in
+			sshd.socket|sshd.service) echo "$unit"; return 0 ;;
+		esac
+	done <<< "$unit_files"
+	echo "ERROR: No systemd SSH unit is installed" >&2
+	return 1
+}
+
+
+function _sshd_init_script() {
+	if [ -x /usr/libexec/openssh/sshd-recovery ]; then
+		echo /usr/libexec/openssh/sshd-recovery
+	else
+		echo /etc/init.d/sshd
+	fi
+}
+
+
 function _necessary_services_stop() {
+	if _sshd_uses_systemd; then
+		SSHD_SYSTEMD_UNIT=$(_select_sshd_systemd_unit) || return
+		systemctl stop "$SSHD_SYSTEMD_UNIT"
+		return
+	fi
+
+	local sshd_init
+	sshd_init=$(_sshd_init_script)
 	# SSHd uses start-stop-daemon without the --oknodo arg, so returns nonzero
 	# if the daemon is not running.
 	# That's OK. So use the initscript's 'status' command to double-check.
-	if ! /etc/init.d/sshd stop; then
+	if ! "$sshd_init" stop; then
 		local sshd_status=0
-		/etc/init.d/sshd status || sshd_status=$?
+		"$sshd_init" status || sshd_status=$?
 		[ "$sshd_status" -eq 3 ]
 	fi
 }
 
 
 function _necessary_services_start() {
-	with_retry /etc/init.d/sshd start
+	if _sshd_uses_systemd; then
+		if [ -z "${SSHD_SYSTEMD_UNIT:-}" ]; then
+			SSHD_SYSTEMD_UNIT=$(_select_sshd_systemd_unit) || return
+		fi
+		with_retry systemctl start "$SSHD_SYSTEMD_UNIT"
+	else
+		local sshd_init
+		sshd_init=$(_sshd_init_script)
+		with_retry "$sshd_init" start
+	fi
 }
 
 
