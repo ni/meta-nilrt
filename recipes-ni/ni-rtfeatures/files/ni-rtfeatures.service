@@ -1,0 +1,14 @@
+[Unit]
+Description=NI RT Features Service
+DefaultDependencies=no
+Requires=ni-modules-autoload.service systemd-udev-trigger.service
+After=ni-modules-autoload.service systemd-udev-trigger.service
+Before=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/udevadm settle
+ExecStart=/usr/lib/systemd/scripts/ni-rtfeatures start
+
+[Install]
+WantedBy=multi-user.target
