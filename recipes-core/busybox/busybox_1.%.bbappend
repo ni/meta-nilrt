@@ -86,11 +86,12 @@ do_install:append () {
 		install -d ${D}${script_location}
 		install -m 0755 ${UNPACKDIR}/busybox-acpid ${D}${script_location}
 
-		install -m 0755 ${UNPACKDIR}/acpid.conf ${D}${sysconfdir}/admin
+		install -m 0755 ${UNPACKDIR}/acpid.conf ${D}${sysconfdir}/
 		install -d ${D}${sysconfdir}/acpi
 		install -m 0755 ${UNPACKDIR}/acpid_poweroff.sh ${D}${sysconfdir}/acpi/poweroff.sh
 		install -d ${D}${sysconfdir}/logrotate.d
 		install -m 0644 ${UNPACKDIR}/acpid-logrotate.conf ${D}${sysconfdir}/logrotate.d/acpid.conf
+		sed -i 's|/etc/init.d/busybox-acpid|${script_location}/busybox-acpid|g' ${D}${sysconfdir}/logrotate.d/acpid.conf
 		if ${@bb.utils.contains('INIT_MANAGER','systemd','true','false',d)}; then
 			install -d ${D}${systemd_unitdir}/system
 			install -m 0644 ${UNPACKDIR}/busybox-acpid.service ${D}${systemd_unitdir}/system/
