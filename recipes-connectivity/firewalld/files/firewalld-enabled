@@ -1,0 +1,17 @@
+#!/bin/sh
+
+nirtcfg=/usr/local/natinst/bin/nirtcfg
+if [ ! -x "$nirtcfg" ]; then
+	echo "firewalld: $nirtcfg not found, cannot read SystemSettings firewall.enabled; starting anyway" >&2
+	exit 0
+fi
+
+if ! enabled=$("$nirtcfg" --get section=SystemSettings,token=firewall.enabled,value=true); then
+	echo "firewalld: could not read SystemSettings firewall.enabled; starting anyway" >&2
+	exit 0
+fi
+
+case "$enabled" in
+	[Ff][Aa][Ll][Ss][Ee]) exit 1 ;;
+	*) exit 0 ;;
+esac
