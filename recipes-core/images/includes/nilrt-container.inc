@@ -67,6 +67,11 @@ fakeroot container_rootfs_post() {
 	install -m 544 ${SFILES}/init ${IMAGE_ROOTFS}/init
 	install -m 0755 ${SFILES}/nilrt-container.postinst ${IMAGE_ROOTFS}/postinst
 
+	install -d ${IMAGE_ROOTFS}${sysconfdir}/natinst/share
+	install -m 0644 ${SFILES}/config.cdf ${IMAGE_ROOTFS}${sysconfdir}/natinst/share/config.cdf
+	SHORTVER=$(echo ${BUILDNAME} | sed 's/^\([0-9.]*\).*/\1/;')
+	sed -i "s/%version%/${SHORTVER}/g" ${IMAGE_ROOTFS}${sysconfdir}/natinst/share/config.cdf
+
 	# Shadow /usr/bin/opkg with a wrapper that restarts lvrt after
 	# install/upgrade so newly-installed RT applications (e.g. the VeriStand
 	# Engine) launch without requiring a container reboot. /usr/local/bin
