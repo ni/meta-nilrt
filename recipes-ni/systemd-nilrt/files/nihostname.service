@@ -1,11 +1,12 @@
 [Unit]
 Description=Set hostname based on ni-rt.ini and nirtcfg configurations
-Before=systemd-hostnamed.service
-After=local-fs.target
+Requires=populateconfig.service
+After=local-fs.target populateconfig.service
+Before=systemd-hostnamed.service network-pre.target networking.service busybox-ifplugd.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/lib/systemd/scripts/hostname.sh start
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=multi-user.target network-pre.target networking.service busybox-ifplugd.service

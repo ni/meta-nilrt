@@ -34,4 +34,5 @@ FILES:${PN}:append = " \
 
 RDEPENDS:${PN} += " \
 	bash \
+	services-nilrt \
 "
