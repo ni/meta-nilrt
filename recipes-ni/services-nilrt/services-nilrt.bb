@@ -30,6 +30,8 @@ SRC_URI = "\
 	file://niconfiguretracefs.service \
 	file://niconfiguretracefs \
 	file://nidisablecstates.service \
+	file://niselectnetnaming.service \
+	file://niselectnetnaming \
 	file://nisetcommitratio.service \
 	file://nisetcommitratio \
 	file://nisetreboottype.service \
@@ -66,6 +68,7 @@ SYSTEMD_SERVICE:${PN} = "\
 	nicreatecpusets.service \
 	niconfiguretracefs.service \
 	nidisablecstates.service \
+	niselectnetnaming.service \
 	nisetcommitratio.service \
 	nisetreboottype.service \
 	nisetupkernelconfig.service \
@@ -94,6 +97,8 @@ do_install () {
 	install -m 0644 ${S}/niconfiguretracefs.service ${D}${systemd_unitdir}/system
 	install -m 0755 ${S}/niconfiguretracefs ${D}${libdir}/systemd/scripts
 	install -m 0644 ${S}/nidisablecstates.service ${D}${systemd_unitdir}/system
+	install -m 0644 ${S}/niselectnetnaming.service ${D}${systemd_unitdir}/system
+	install -m 0755 ${S}/niselectnetnaming ${D}${libdir}/systemd/scripts
 	install -m 0644 ${S}/nisetcommitratio.service ${D}${systemd_unitdir}/system
 	install -m 0755 ${S}/nisetcommitratio ${D}${libdir}/systemd/scripts
 	install -m 0644 ${S}/nisetreboottype.service ${D}${systemd_unitdir}/system
@@ -167,6 +172,8 @@ FILES:${PN} += " \
 	${systemd_unitdir}/system/niconfiguretracefs.service \
 	${libdir}/systemd/scripts/niconfiguretracefs \
 	${systemd_unitdir}/system/nidisablecstates.service \
+	${systemd_unitdir}/system/niselectnetnaming.service \
+	${libdir}/systemd/scripts/niselectnetnaming \
 	${systemd_unitdir}/system/nisetcommitratio.service \
 	${libdir}/systemd/scripts/nisetcommitratio \
 	${systemd_unitdir}/system/nisetreboottype.service \
@@ -193,6 +200,7 @@ SYSTEMD_SERVICE:${PN}:append:xilinx-zynq = " nisetbootcount.service niusbgadget.
 
 RDEPENDS:${PN} += "\
 	bash \
+	fw-printenv \
 	iw \
 	niacctbase \
 	ni-cgroups-selector \

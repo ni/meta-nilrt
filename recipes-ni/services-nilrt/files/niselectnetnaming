@@ -1,9 +1,16 @@
 #!/bin/sh
 
-# On safe-mode only, and on every boot, detect the target and select the net device naming scheme.
+# On every boot, detect the target and select the net device naming scheme.
 # Runs before systemd-udevd, which reads .link policies when it starts.
 
-class="`/sbin/fw_printenv -n TargetClass`"
+class="$(/sbin/fw_printenv -n TargetClass)" || {
+	echo "Failed to read TargetClass; cannot select network naming policy" >&2
+	exit 1
+}
+[ -n "$class" ] || {
+	echo "TargetClass is empty; cannot select network naming policy" >&2
+	exit 1
+}
 
 # Use persistent names on PXI, not on any other targets
 [ "$class" = "PXI" ] && exit 0
