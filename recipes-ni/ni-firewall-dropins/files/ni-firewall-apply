@@ -48,6 +48,7 @@ STATE_DIR=${NI_FIREWALL_STATE_DIR:-/var/lib/ni/firewall}
 STATE_FILE=$STATE_DIR/applied
 LOCK_FILE=$STATE_DIR/apply.lock
 WAIT_TIMEOUT=${NI_FIREWALL_APPLY_TIMEOUT:-300}
+PIDFILE=${NI_FIREWALL_PIDFILE:-/var/run/firewalld.pid}
 POLICY=ni-dropins
 
 prog=${0##*/}
@@ -145,23 +146,27 @@ read_live() {
 	running=$(firewall-cmd --policy="$POLICY" --list-services 2>/dev/null)
 }
 list_enabled() {
-	read_live
-	case $? in
-	0) return 0 ;;
-	252) ;;
-	# INVALID_POLICY: the daemon was started before this package installed the
-	# policy. It watches its config directories, so the permanent config may
-	# already know the policy, but it loads it into the running config only at
-	# start/reload.
-	140)
-		echo "$prog: reloading firewalld to load policy '$POLICY'"
-		firewall-cmd --reload >/dev/null 2>&1 || return 1
+	# firewall-cmd needs seconds just to report that firewalld is not running,
+	# so only ask it when the daemon's pid file names a live process.
+	if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
 		read_live
-		return
-		;;
-	# Without D-Bus firewall-cmd fails with DBUS_ERROR, not 252.
-	*) ! firewall-cmd --state >/dev/null 2>&1 || return 1 ;;
-	esac
+		case $? in
+		0) return 0 ;;
+		252) ;;
+		# INVALID_POLICY: the daemon was started before this package installed
+		# the policy. It watches its config directories, so the permanent config
+		# may already know the policy, but it loads it into the running config
+		# only at start/reload.
+		140)
+			echo "$prog: reloading firewalld to load policy '$POLICY'"
+			firewall-cmd --reload >/dev/null 2>&1 || return 1
+			read_live
+			return
+			;;
+		# Without D-Bus firewall-cmd fails with DBUS_ERROR, not 252.
+		*) ! firewall-cmd --state >/dev/null 2>&1 || return 1 ;;
+		esac
+	fi
 	enabled=$(firewall-offline-cmd --policy="$POLICY" --list-services 2>/dev/null) || return 1
 	running=$enabled
 }
