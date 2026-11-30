@@ -21,8 +21,14 @@
 # that has no definition, causes a non-zero exit. Closing does not require the
 # service definition to exist, so a service whose package (and XML) was removed
 # can still be taken out of the zone or policy.
+#
+# Every firewall-cmd / firewall-offline-cmd call takes seconds on a cRIO, mostly
+# interpreter start-up, whatever it does. So each config is read once and all
+# services are changed in one call, instead of a query and a change per service.
 
 set -u
+# Service names are literals; disable globbing for unquoted list expansions.
+set -f
 
 # Strip the directory prefix with shell parameter expansion instead of spawning
 # basename; keeps the helper self-contained in minimal/early-boot environments.
@@ -97,7 +103,12 @@ in_list() {
 # --set-default-zone always updates runtime and permanent together. So the
 # runtime default zone reported here is also the permanent default zone, and it
 # is safe to target for the permanent changes below.
-if firewall-cmd --state >/dev/null 2>&1; then
+#
+# firewall-cmd needs seconds just to report that firewalld is not running, so
+# check the daemon's pid file first.
+PIDFILE=${NI_FIREWALL_PIDFILE:-/var/run/firewalld.pid}
+if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null &&
+    firewall-cmd --state >/dev/null 2>&1; then
 	live=1
 	[ -n "$policy" ] || zone=$(firewall-cmd --get-default-zone 2>/dev/null)
 	available_services=$(firewall-offline-cmd --get-services 2>/dev/null) || available_services=
@@ -135,24 +146,71 @@ if [ -z "${available_services:-}" ]; then
 	exit 1
 fi
 
-# Run a permanent/offline query or change with the right tool for the mode.
-fw_perm() {
+# List the services of the permanent (live: --permanent; offline: on disk) or
+# running config.
+list_perm() {
 	if [ "$live" = 1 ]; then
-		firewall-cmd --permanent "$target" "$@"
+		firewall-cmd --permanent "$target" --list-services
 	else
-		case $1 in
-		--remove-service=*)
-			# firewall-offline-cmd treats a bare --remove-service as a lokkit option.
-			fw_opt=$1
-			shift
-			if [ -n "$policy" ]; then
-				set -- "--remove-service-from-policy=${fw_opt#--remove-service=}" "$@"
-			else
-				set -- "--remove-service-from-zone=${fw_opt#--remove-service=}" "$@"
-			fi
-			;;
-		esac
-		firewall-offline-cmd "$target" "$@"
+		firewall-offline-cmd "$target" --list-services
+	fi
+}
+list_runtime() {
+	firewall-cmd "$target" --list-services
+}
+
+# Add or remove all given services in one call. With several services the tool
+# exits 0 when any of them succeeds, so callers re-read the config to check.
+change_perm() {
+	opts=
+	for svc in "$@"; do
+		if [ "$action" = add ]; then
+			opts="$opts --add-service=$svc"
+		elif [ "$live" = 1 ]; then
+			opts="$opts --remove-service=$svc"
+		# firewall-offline-cmd treats a bare --remove-service as a lokkit option.
+		elif [ -n "$policy" ]; then
+			opts="$opts --remove-service-from-policy=$svc"
+		else
+			opts="$opts --remove-service-from-zone=$svc"
+		fi
+	done
+	if [ "$live" = 1 ]; then
+		firewall-cmd --permanent "$target" $opts
+	else
+		firewall-offline-cmd "$target" $opts
+	fi
+}
+change_runtime() {
+	opts=
+	for svc in "$@"; do
+		opts="$opts --$action-service=$svc"
+	done
+	firewall-cmd "$target" $opts
+}
+
+# pending <svc> <services in a config...>: true while <svc> is not yet in the
+# desired state in that config.
+pending() {
+	p_svc=$1
+	shift
+	if [ "$action" = add ]; then
+		! in_list "$p_svc" "$@"
+	else
+		in_list "$p_svc" "$@"
+	fi
+}
+
+# changed <svc> <services in a config...>: the list once <svc> was changed.
+changed() {
+	c_svc=$1
+	shift
+	if [ "$action" = add ]; then
+		echo "$* $c_svc"
+	else
+		for s in "$@"; do
+			[ "$s" = "$c_svc" ] || printf '%s ' "$s"
+		done
 	fi
 }
 
@@ -183,59 +241,87 @@ if [ "$need_reload" = 1 ]; then
 fi
 
 rc=0
+svcs=
 for svc in "$@"; do
 	if [ "$action" = add ] && ! service_exists "$svc"; then
 		echo "$prog: unknown firewalld service '$svc'" >&2
 		rc=1
 		continue
 	fi
+	in_list "$svc" $svcs || svcs="$svcs $svc"
+done
+[ -n "$svcs" ] || exit $rc
 
-	enabled=0
-	fw_perm --query-service="$svc" >/dev/null 2>&1 && enabled=1
-
-	if [ "$action" = add ] && [ "$enabled" = 0 ]; then
-		if ! fw_perm --add-service="$svc" >/dev/null 2>&1; then
+# Permanent config first, so a change survives a firewalld reload or restart.
+if ! perm=$(list_perm 2>/dev/null); then
+	echo "$prog: could not read the permanent config of $target_desc" >&2
+	exit 1
+fi
+todo=
+for svc in $svcs; do
+	pending "$svc" $perm && todo="$todo $svc"
+done
+if [ -n "$todo" ]; then
+	# For a single service the exit status is exact, so skip the re-read.
+	if change_perm $todo >/dev/null 2>&1 && [ "${todo# }" = "${todo##* }" ]; then
+		perm=$(changed ${todo# } $perm)
+	elif ! perm=$(list_perm 2>/dev/null); then
+		echo "$prog: could not re-read the permanent config of $target_desc" >&2
+		exit 1
+	fi
+fi
+failed=
+for svc in $svcs; do
+	if pending "$svc" $perm; then
+		if [ "$action" = add ]; then
 			echo "$prog: failed to open service '$svc' in $target_desc" >&2
-			rc=1
-			continue
-		fi
-	elif [ "$action" = remove ] && [ "$enabled" = 1 ]; then
-		if ! fw_perm --remove-service="$svc" >/dev/null 2>&1; then
+		else
 			echo "$prog: failed to close service '$svc' in $target_desc" >&2
-			rc=1
-			continue
+		fi
+		rc=1
+		failed="$failed $svc"
+	fi
+done
+
+# On a live system also reflect the change in the running config so it takes
+# effect immediately. If this step fails, the running and permanent configs stay
+# out of sync until the next firewalld reload/restart; surface that as a
+# non-zero exit rather than hiding it.
+if [ "$live" = 1 ]; then
+	if ! running=$(list_runtime 2>/dev/null); then
+		echo "$prog: could not read the running config of $target_desc" >&2
+		exit 1
+	fi
+	todo=
+	for svc in $svcs; do
+		in_list "$svc" $failed && continue
+		pending "$svc" $running && todo="$todo $svc"
+	done
+	if [ -n "$todo" ]; then
+		if change_runtime $todo >/dev/null 2>&1 && [ "${todo# }" = "${todo##* }" ]; then
+			running=$(changed ${todo# } $running)
+		elif ! running=$(list_runtime 2>/dev/null); then
+			echo "$prog: could not re-read the running config of $target_desc" >&2
+			exit 1
 		fi
 	fi
-
-	# On a live system also reflect the change in the running config so it
-	# takes effect immediately. Only touch the running config when it is not
-	# already in the desired state. The permanent config was already updated
-	# above, so if this runtime step fails the running and permanent configs can
-	# stay out of sync until the next firewalld reload/restart; surface that as a
-	# non-zero exit rather than hiding it.
-	if [ "$live" = 1 ]; then
-		runtime_enabled=0
-		firewall-cmd "$target" --query-service="$svc" >/dev/null 2>&1 &&
-			runtime_enabled=1
-
-		if [ "$action" = add ] && [ "$runtime_enabled" = 0 ]; then
-			if ! firewall-cmd "$target" --add-service="$svc" >/dev/null 2>&1; then
-				echo "$prog: '$svc' was saved to the permanent config but could not be applied to the running $target_desc" >&2
-				rc=1
-				continue
-			fi
-		elif [ "$action" = remove ] && [ "$runtime_enabled" = 1 ]; then
-			if ! firewall-cmd "$target" --remove-service="$svc" >/dev/null 2>&1; then
-				echo "$prog: '$svc' was removed from the permanent config but could not be removed from the running $target_desc" >&2
-				rc=1
-				continue
-			fi
+	for svc in $svcs; do
+		in_list "$svc" $failed && continue
+		pending "$svc" $running || continue
+		if [ "$action" = add ]; then
+			echo "$prog: '$svc' was saved to the permanent config but could not be applied to the running $target_desc" >&2
+		else
+			echo "$prog: '$svc' was removed from the permanent config but could not be removed from the running $target_desc" >&2
 		fi
-	fi
+		rc=1
+		failed="$failed $svc"
+	done
+fi
 
-	# The desired state is now ensured whether or not a change was needed, so
-	# word the message as a state rather than an action.
-	echo "$prog: service '$svc' is $state in $target_desc"
+# The desired state is now ensured whether or not a change was needed, so word
+# the message as a state rather than an action.
+for svc in $svcs; do
+	in_list "$svc" $failed || echo "$prog: service '$svc' is $state in $target_desc"
 done
 
 exit $rc
