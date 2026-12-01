@@ -237,6 +237,39 @@ function _reseal_device_keyslot() {
 	fi
 }
 
+function _bind_current_boot_keyslot() {
+	local device="$1"
+	local keyfile="$2"
+	local keyslot="$3"
+
+	local _toks _tok
+	if _luks_active_keyslots "$device" | grep -qxF "$keyslot"; then
+		echo "Refreshing current-boot PCR state in LUKS keyslot $keyslot on device $device."
+		mapfile -t _toks < <(_clevis_token_ids_for_slot "$device" "$keyslot")
+		if ! cryptsetup luksKillSlot -q --key-file "$keyfile" "$device" "$keyslot" 2>/dev/null; then
+			echo >&2 "ERROR: Could not replace current-boot keyslot $keyslot on $device."
+			exit ${EXITCODES[ERR]}
+		fi
+		for _tok in "${_toks[@]}"; do
+			[ -n "$_tok" ] && cryptsetup token remove --token-id "$_tok" "$device" 2>/dev/null || :
+		done
+	else
+		echo "Adding current-boot PCR policy in LUKS keyslot $keyslot on device $device."
+	fi
+
+	if ! clevis luks bind \
+			-d "$device" \
+			-s "$keyslot" \
+			-k "$keyfile" \
+			-y \
+			tpm2 \
+			'{"pcr_bank":"sha256","pcr_ids":"7,15"}'; then
+		echo >&2 "ERROR: Failed to bind the current-boot TPM policy in keyslot $keyslot on $device."
+		echo >&2 "       Do not perform another same-session reseal until the current-boot policy is restored."
+		exit ${EXITCODES[ERR]}
+	fi
+}
+
 
 # Reseals the specified LUKS device by enrolling new PCR 7+15 policies for
 # both the safemode and runmode keyslots.
@@ -391,19 +424,32 @@ function reseal_device() {
 		echo "  safemode pcr_digest (PCR 7+15): $pcr_digest_safemode"
 		echo "  runmode  pcr_digest (PCR 7+15): $pcr_digest_runmode"
 		echo "  Would reseal keyslot $LUKS_KEYSLOT_SAFEMODE (safemode) and keyslot $LUKS_KEYSLOT_RUNMODE (runmode) to PCR 7+15."
+		if _luks_active_keyslots "$device" | grep -qxF "$LUKS_KEYSLOT_CURRENT_BOOT"; then
+			echo "  Would refresh keyslot $LUKS_KEYSLOT_CURRENT_BOOT to the current PCR state."
+		elif [ -n "$_extracted_keyfile" ]; then
+			echo "  Would add keyslot $LUKS_KEYSLOT_CURRENT_BOOT for the current PCR state."
+		fi
 		local _plan_slot
 		while IFS= read -r _plan_slot; do
 			[[ "$_plan_slot" == "$LUKS_KEYSLOT_SAFEMODE" ]] && continue
 			[[ "$_plan_slot" == "$LUKS_KEYSLOT_RUNMODE" ]] && continue
+			[[ "$_plan_slot" == "$LUKS_KEYSLOT_CURRENT_BOOT" ]] && continue
 			echo "  Would remove extra keyslot $_plan_slot."
 		done < <(_luks_active_keyslots "$device")
 		if [ -n "$_extracted_keyfile" ]; then
-			echo "  Would add and then remove a temporary bridge keyslot for live-reseal."
+			echo "  Would stage the current-boot policy in a temporary bridge keyslot."
 		fi
 		# Close (and thereby free) the extracted passphrase now; process exit would
 		# also close it, but release it as soon as it is no longer needed.
 		[ -n "$_extracted_key_fd" ] && exec {_extracted_key_fd}>&- && _extracted_key_fd=""
 		return 0
+	fi
+
+	if [ -n "$_extracted_keyfile" ] \
+			&& ! _luks_active_keyslots "$device" | grep -qxF "$LUKS_KEYSLOT_CURRENT_BOOT"; then
+		# Ensure the bridge is allocated outside the current-boot slot. This
+		# happens only when migrating a volume that has no current-boot slot yet.
+		_bind_current_boot_keyslot "$device" "$keyfile" "$LUKS_KEYSLOT_CURRENT_BOOT"
 	fi
 
 	# In the keyfile-less path we extracted the passphrase above; add a bridge
@@ -435,30 +481,37 @@ function reseal_device() {
 
 	_reseal_device_keyslot "$device" "$LUKS_KEYSLOT_SAFEMODE" "$keyfile" "$pcr_digest_safemode"
 	_reseal_device_keyslot "$device" "$LUKS_KEYSLOT_RUNMODE" "$keyfile" "$pcr_digest_runmode"
+	if [ -n "${_bridge_slot:-}" ]; then
+		# Turn the bridge into a new current-boot slot first. If replacing the
+		# existing current-boot slot then fails, this staged slot remains usable.
+		_bind_current_boot_keyslot "$device" "$keyfile" "$_bridge_slot"
+		_bind_current_boot_keyslot "$device" "$keyfile" "$LUKS_KEYSLOT_CURRENT_BOOT"
+	elif _luks_active_keyslots "$device" | grep -qxF "$LUKS_KEYSLOT_CURRENT_BOOT"; then
+		_bind_current_boot_keyslot "$device" "$keyfile" "$LUKS_KEYSLOT_CURRENT_BOOT"
+	fi
 
 	# Remove any remaining keyslots that are neither safemode nor runmode:
-	# the dead master-key slot (slot 0) left over from initial luksFormat,
-	# and the current-boot slot added by nisystemformat for same-session
-	# re-opening (sealed to current-boot PCRs, now superseded).
+	# the dead master-key slot (slot 0) left over from initial luksFormat.
 	# IMPORTANT: Do this BEFORE removing the bridge so that the bridge
 	# provides an alternate slot accepting $keyfile.  cryptsetup luksKillSlot
 	# requires at least one OTHER active slot that matches the supplied
-	# keyfile; without the bridge, killing the current-boot slot would fail.
+	# keyfile.
 	while IFS= read -r _extra_slot; do
 		[[ "$_extra_slot" == "$LUKS_KEYSLOT_SAFEMODE" ]] && continue
 		[[ "$_extra_slot" == "$LUKS_KEYSLOT_RUNMODE" ]] && continue
+		[[ "$_extra_slot" == "$LUKS_KEYSLOT_CURRENT_BOOT" ]] && continue
 		[[ -n "${_bridge_slot:-}" && "$_extra_slot" == "$_bridge_slot" ]] && continue
 		cryptsetup luksKillSlot -q --key-file "$keyfile" "$device" "$_extra_slot" 2>/dev/null \
 			&& echo "Removed extra keyslot ${_extra_slot}." || :
 	done < <(_luks_active_keyslots "$device")
 
-	# Remove the bridge keyslot now that all extra slots have been cleaned up.
-	# Use luksRemoveKey (passphrase-based) instead of luksKillSlot (slot-number-
-	# based): after the current-boot slot is gone the bridge is the only slot
-	# that accepts $keyfile, and luksKillSlot would then fail its own
-	# "other-slot authentication" requirement.
+	# The refreshed current-boot slot provides the other matching slot required
+	# when cryptsetup removes the bridge by its known slot number.
 	if [ -n "${_bridge_slot:-}" ]; then
-		cryptsetup luksRemoveKey -q --key-file "$keyfile" "$device" 2>/dev/null || :
+		if ! cryptsetup luksKillSlot -q --key-file "$keyfile" "$device" "$_bridge_slot" 2>/dev/null; then
+			echo >&2 "ERROR: Could not remove temporary bridge keyslot $_bridge_slot on $device."
+			exit ${EXITCODES[ERR]}
+		fi
 		echo "Removed bridge keyslot ${_bridge_slot}."
 	fi
 
