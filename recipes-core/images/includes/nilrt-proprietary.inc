@@ -14,6 +14,7 @@ NI_PROPRIETARY_COMMON_PACKAGES = "\
         ni-sysapi-remote \
         ni-sysmgmt-auth-utils \
         ni-traceengine \
+        ni-web-landingpage \
         ni-webserver-libs \
         ni-wifibledd \
         nicurl \
