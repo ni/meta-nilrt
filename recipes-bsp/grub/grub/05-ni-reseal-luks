@@ -1,0 +1,22 @@
+#!/bin/sh
+
+pending=/var/lib/ni-reseal-luks-pending
+[ -e "$pending" ] || exit 0
+
+if ! blkid --label niconfig-luks >/dev/null 2>&1 \
+	&& ! blkid --label nirootfs-luks >/dev/null 2>&1; then
+	rm -f "$pending"
+	exit 0
+fi
+
+if [ ! -x /usr/sbin/ni-reseal-luks ]; then
+	echo "ERROR: Encrypted boot artifacts changed, but ni-reseal-luks is unavailable. Reseal the LUKS keys before restarting." >&2
+	exit 1
+fi
+
+if /usr/sbin/ni-reseal-luks --yes; then
+	rm -f "$pending"
+else
+	echo "ERROR: Failed to reseal LUKS keys after boot-artifact changes. Reseal successfully before restarting, or the encrypted partitions will not unlock." >&2
+	exit 1
+fi

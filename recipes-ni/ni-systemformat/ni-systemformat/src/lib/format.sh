@@ -23,8 +23,8 @@ CONFIGFS_DEV=
 ROOTFS_DEV=
 
 # Current-boot keyslot: sealed to current-boot PCR state (no pcr_digest).
-# Added by _convert_to_luks to allow same-session re-open; removed by
-# ni-reseal-luks on the next reseal call. This must not collide with the
+# Added by _convert_to_luks to allow same-session re-open; refreshed by
+# ni-reseal-luks on subsequent reseal calls. This must not collide with the
 # runtime keyslots assigned in const_luks.sh (ni-device-encryption) — slot 0
 # is the master key, and slots 1 (safemode) and 2 (runmode) are reserved there.
 LUKS_KEYSLOT_CURRENT_BOOT=3
@@ -147,10 +147,8 @@ function _convert_to_luks() {
 
 	# Add a current-boot keyslot sealed to the *current* TPM PCR state
 	# (omitting pcr_digest causes clevis to seal to current PCR values).
-	# This allows the LUKS mapping to be re-opened within the same boot
-	# session — e.g. by a subsequent nisystemformat or ni-reseal-luks call —
-	# without keeping the master key in any named file.
-	# ni-reseal-luks removes this slot automatically when it next reseals.
+	# This allows same-session re-open without keeping the master key in a
+	# named file; ni-reseal-luks refreshes the slot on subsequent reseals.
 	clevis luks bind \
 		-d "$dev" \
 		-s $LUKS_KEYSLOT_CURRENT_BOOT \
