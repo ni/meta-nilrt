@@ -8,6 +8,12 @@ ROOTFS_POSTPROCESS_COMMAND:remove = "install_additional_feeds;"
 
 require includes/nilrt-proprietary.inc
 
+# The NI proprietary packages are prebuilt and come from NI feeds, so there is
+# no pkgdata for them and vex cannot map them to a recipe. Skip the rootfs VEX
+# manifest of this image; the per-recipe VEX data is unaffected. This is not in
+# nilrt-proprietary.inc, which is also parsed as Python to list the packages.
+ROOTFS_POSTUNINSTALL_COMMAND:remove = "vex_write_rootfs_manifest"
+
 
 PV = "${DISTRO_VERSION}"
 
