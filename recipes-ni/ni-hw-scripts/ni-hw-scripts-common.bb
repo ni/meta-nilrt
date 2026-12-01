@@ -35,7 +35,8 @@ pkg_postinst:${PN} () {
 		OPT="-s"
 	fi
 
-	update-rc.d $OPT ni-rename-ifaces    start 38 S .
+	# Rename before sysctl drop-ins (S34) and /etc/sysctl.conf (S36).
+	update-rc.d $OPT ni-rename-ifaces    start 33 S .
 	update-rc.d $OPT nisetserialnumber   start 38 S .
 }
 
