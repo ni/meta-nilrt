@@ -1,6 +1,10 @@
 SUMMARY = "Packages for building essential/core kernel modules"
 LICENSE = "MIT"
 
+# The kernel module package names depend on the kernel version, so this
+# packagegroup is machine specific.
+PACKAGE_ARCH = "${MACHINE_ARCH}"
+
 inherit packagegroup
 
 RDEPENDS:${PN} = "\
@@ -503,3 +507,34 @@ RDEPENDS:${PN} = "\
 	kernel-module-zstd \
 	kernel-module-zstd-compress \
 	"
+
+# Kernel module packages are named kernel-module-<name>-<KERNEL_VERSION> and
+# RPROVIDE kernel-module-<name>. The unversioned RDEPENDS above are therefore
+# satisfied by the modules of an already installed kernel, and upgrading this
+# packagegroup does not pull in the modules of a new kernel. Rewrite them to
+# the versioned package names once the kernel version is known. The version
+# is read from the kernel pkgdata (like depmod at rootfs time) rather than the
+# kernel shared workdir, which cannot be restored from sstate.
+do_package[depends] += "virtual/kernel:do_packagedata"
+
+python do_package:prepend() {
+    kernel_version = oe.utils.read_file(
+        d.expand('${PKGDATA_DIR}/kernel-depmod/kernel-abiversion')
+    )
+    if not kernel_version:
+        bb.fatal('Unable to read the kernel version from the kernel pkgdata')
+
+    # Track the kernel version, like recipes inheriting kernelsrc. Only the
+    # base version is used since the local version suffix (e.g. the git hash)
+    # does not sort; newer kernels with the same base version rely on PKGR.
+    d.setVar('PKGV', kernel_version.split('-')[0])
+
+    pn = d.getVar('PN')
+    rdepends = bb.utils.explode_dep_versions2(d.getVar('RDEPENDS:' + pn) or '')
+    versioned = {}
+    for dep, constraints in rdepends.items():
+        if dep.startswith('kernel-module-'):
+            dep = '%s-%s' % (dep, kernel_version)
+        versioned[dep] = constraints
+    d.setVar('RDEPENDS:' + pn, bb.utils.join_deps(versioned, commasep=False))
+}
