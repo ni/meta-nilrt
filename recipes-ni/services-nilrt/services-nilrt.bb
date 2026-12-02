@@ -201,6 +201,7 @@ SYSTEMD_SERVICE:${PN}:append:xilinx-zynq = " nisetbootcount.service niusbgadget.
 RDEPENDS:${PN} += "\
 	bash \
 	fw-printenv \
+	iptables \
 	iw \
 	niacctbase \
 	ni-cgroups-selector \
