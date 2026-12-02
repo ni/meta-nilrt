@@ -21,6 +21,7 @@ RDEPENDS:${PN} = "\
 	packagegroup-ni-tzdata \
 	packagegroup-ni-wifi \
 	dkms \
+	lighttpd \
 "
 
 RDEPENDS:${PN}:append = "\
