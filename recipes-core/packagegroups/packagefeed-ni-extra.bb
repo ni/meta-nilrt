@@ -143,7 +143,6 @@ RDEPENDS:${PN} += "\
 	ghostscript \
 	iputils \
 	libarchive \
-	lighttpd \
 	ltp \
 	msmtp \
 	net-tools \
