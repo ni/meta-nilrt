@@ -6,5 +6,5 @@ debugfs_path="/sys/kernel/debug"
 tracefs_path="/sys/kernel/debug/tracing"
 
 # Change the permissions so lvrt user can control ftrace
-chmod a+rx $debugfs_path
-chown -R lvuser $tracefs_path
+chmod a+rx "$tracefs_path"
+chown lvuser "$tracefs_path/tracing_on" "$tracefs_path/trace_marker"
