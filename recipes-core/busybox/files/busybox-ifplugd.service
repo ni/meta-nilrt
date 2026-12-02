@@ -1,8 +1,8 @@
 [Unit]
 Description=Busybox ifplugd daemon
 SourcePath=/usr/sbin/busybox-ifplugd
-After=network-online.target
-Wants=network-online.target
+After=network-online.target networking.service
+Wants=network-online.target networking.service
 
 [Service]
 Type=forking

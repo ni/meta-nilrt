@@ -1,0 +1,14 @@
+[Unit]
+Description=Configure network interfaces
+Wants=network-pre.target
+After=network-pre.target
+Before=busybox-ifplugd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/etc/init.d/networking start
+ExecStop=/etc/init.d/networking stop
+
+[Install]
+WantedBy=multi-user.target
