@@ -69,7 +69,6 @@ RDEPENDS:${PN} += "\
 	e2fsprogs-mke2fs \
 	ni-netcfgutil \
 	niacctbase \
-	shadow \
 	util-linux-blkid \
 	util-linux-lsblk \
 	util-linux-logger \
