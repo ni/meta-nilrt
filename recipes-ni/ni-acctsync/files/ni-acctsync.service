@@ -1,0 +1,16 @@
+[Unit]
+Description=Synchronize root account with shared configuration
+DefaultDependencies=no
+Requires=mountconfig.service
+After=mountconfig.service systemd-tmpfiles-setup.service
+Before=sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/etc/init.d/ni-acctsync start
+ExecStop=/etc/init.d/ni-acctsync stop
+
+[Install]
+WantedBy=sysinit.target
