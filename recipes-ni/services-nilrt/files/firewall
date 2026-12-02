@@ -36,9 +36,13 @@ EOF
 check_permissions () {
 	local config_file="$1"
 
-	local files=$(find "$config_file" \! \( -user root \( \
-		\! -perm +022 -o \
-		-group root \! -perm +002 \) \))
+	local files
+	if ! files=$(find "$config_file" \! \( -user root \( \
+		\( \! -perm -020 \! -perm -002 \) -o \
+		\( -group root \! -perm -002 \) \) \)); then
+		has_errors=true
+		return 1
+	fi
 
 	if [ -n "$files" ] ; then
 		has_errors=true
