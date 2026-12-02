@@ -1,0 +1,13 @@
+[Unit]
+Description=Reconcile NI firewall drop-ins
+After=local-fs.target
+Before=firewalld.service
+RequiresMountsFor=/etc/natinst/share /etc/ni/firewall/open.d /etc/firewalld /var/lib/ni/firewall
+
+[Service]
+Type=oneshot
+ExecCondition=@LIBEXECDIR@/firewalld-enabled
+ExecStart=/usr/bin/ni-firewall-apply --wait
+
+[Install]
+WantedBy=firewalld.service

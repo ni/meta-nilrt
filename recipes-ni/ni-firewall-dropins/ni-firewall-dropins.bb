@@ -12,14 +12,22 @@ PV = "1.1"
 
 SRC_URI = "\
 	file://ni-firewall-apply \
+	file://ni-firewall-apply.service \
 	file://05-ni-firewall-apply \
 	file://ni-dropins.xml \
 "
 
-# No init script of its own: the firewalld init script runs ni-firewall-apply
-# before it starts the daemon (see the firewalld bbappend).
+inherit systemd
+
+SYSTEMD_SERVICE:${PN} = "${@bb.utils.contains('INIT_MANAGER', 'systemd', 'ni-firewall-apply.service', '', d)}"
+
+# SysV firewalld runs the apply hook itself before starting the daemon.
 do_install () {
 	install -D -m 0755 ${UNPACKDIR}/ni-firewall-apply ${D}${bindir}/ni-firewall-apply
+	if ${@bb.utils.contains('INIT_MANAGER', 'systemd', 'true', 'false', d)}; then
+		install -D -m 0644 ${UNPACKDIR}/ni-firewall-apply.service ${D}${systemd_system_unitdir}/ni-firewall-apply.service
+		sed -i -e 's|@LIBEXECDIR@|${libexecdir}|g' ${D}${systemd_system_unitdir}/ni-firewall-apply.service
+	fi
 	# Re-apply after each opkg transaction (needs opkg post_invoke support).
 	install -D -m 0755 ${UNPACKDIR}/05-ni-firewall-apply ${D}${sysconfdir}/opkg/post_invoke.d/05-ni-firewall-apply
 
