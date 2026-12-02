@@ -1,0 +1,16 @@
+[Unit]
+Description=Load safemode firewall rules
+DefaultDependencies=no
+After=local-fs.target systemd-modules-load.service
+Before=sysinit.target network-pre.target networking.service busybox-ifplugd.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/etc/init.d/ni-safemode-firewall start
+ExecReload=/etc/init.d/ni-safemode-firewall reload
+
+[Install]
+WantedBy=sysinit.target
+RequiredBy=network-pre.target networking.service busybox-ifplugd.service
