@@ -6,7 +6,7 @@ PACKAGE_INSTALL = "${ROOTFS_BOOTSTRAP_INSTALL} \
                    packagegroup-ni-restoremode \
 "
 
-IMAGE_FEATURES += "empty-root-password"
+IMAGE_FEATURES += "empty-root-password allow-setting-blank-passwords"
 
 IMAGE_INSTALL_NODEPS += "nirtcfg"
 
@@ -50,4 +50,5 @@ IMAGE_PREPROCESS_COMMAND += " bootimg_fixup; "
 # Use the same kernel binary as the image to create the wic boot device
 WIC_CREATE_EXTRA_ARGS = "-k ${IMAGE_ROOTFS}/boot/runmode"
 
+require includes/nilrt-allow-setting-blank-passwords.inc
 require includes/nilrt-core-image.inc
