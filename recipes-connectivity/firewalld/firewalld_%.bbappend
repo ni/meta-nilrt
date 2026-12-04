@@ -12,8 +12,8 @@
 # so the firewall is torn down only once the network path is already down.
 INITSCRIPT_PARAMS = "start 03 2 3 4 5 . stop 81 0 1 6 ."
 
-# Start firewalld unless SystemSettings firewall.enabled in ni-rt.ini is false;
-# it is on by default. If the setting cannot be read, the firewall still starts.
+# Start firewalld only when SystemSettings firewall.enabled in ni-rt.ini is
+# true; it is off by default, leaving the network unfiltered.
 #
 # Each time firewalld is about to start (at boot or by hand), first reconcile
 # the NI drop-ins offline with ni-firewall-apply, so the daemon comes up with
@@ -27,11 +27,11 @@ do_install:append () {
 firewalld_enabled() {\
 	nirtcfg=/usr/local/natinst/bin/nirtcfg\
 	if [ ! -x "$nirtcfg" ]; then\
-		echo "firewalld: $nirtcfg not found, cannot read SystemSettings firewall.enabled; starting anyway" >&2\
-		return 0\
+		echo "firewalld: $nirtcfg not found, cannot read SystemSettings firewall.enabled" >&2\
+		return 1\
 	fi\
-	enabled=$("$nirtcfg" --get section=SystemSettings,token=firewall.enabled,value=true) || return 0\
-	[ "$(echo "$enabled" | tr "[:upper:]" "[:lower:]")" != "false" ]\
+	enabled=$("$nirtcfg" --get section=SystemSettings,token=firewall.enabled,value=false) || return 1\
+	[ "$(echo "$enabled" | tr "[:upper:]" "[:lower:]")" = "true" ]\
 }' \
 		-e '/^pidfile=/a\
 \
