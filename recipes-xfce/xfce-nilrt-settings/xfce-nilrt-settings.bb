@@ -32,6 +32,7 @@ SRC_URI =  " \
 	file://xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml \
 	file://xfce4/xfconf/xfce-perchannel-xml/xfce4-notifyd.xml \
 	file://xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml \
+	file://xfce4/xfconf/xfce-perchannel-xml/xfce4-screensaver.xml \
 	file://xfce4/xfconf/xfce-perchannel-xml/xfce4-session.xml \
 	file://xfce4/xfconf/xfce-perchannel-xml/xfce4-settings-editor.xml \
 	file://xfce4/xfconf/xfce-perchannel-xml/xfce4-settings-manager.xml \
@@ -81,6 +82,7 @@ do_install () {
 	   install -m 0644 ${S}/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml ${D}${confdir}/xfce4/xfconf/xfce-perchannel-xml/
 	   install -m 0644 ${S}/xfce4/xfconf/xfce-perchannel-xml/xfce4-notifyd.xml ${D}${confdir}/xfce4/xfconf/xfce-perchannel-xml/
 	   install -m 0644 ${S}/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml ${D}${confdir}/xfce4/xfconf/xfce-perchannel-xml/
+	   install -m 0644 ${S}/xfce4/xfconf/xfce-perchannel-xml/xfce4-screensaver.xml ${D}${confdir}/xfce4/xfconf/xfce-perchannel-xml/
 	   install -m 0644 ${S}/xfce4/xfconf/xfce-perchannel-xml/xfce4-session.xml ${D}${confdir}/xfce4/xfconf/xfce-perchannel-xml/
 	   install -m 0644 ${S}/xfce4/xfconf/xfce-perchannel-xml/xfce4-settings-editor.xml ${D}${confdir}/xfce4/xfconf/xfce-perchannel-xml/
 	   install -m 0644 ${S}/xfce4/xfconf/xfce-perchannel-xml/xfce4-settings-manager.xml ${D}${confdir}/xfce4/xfconf/xfce-perchannel-xml/
@@ -117,6 +119,7 @@ FILES:${PN} =  " \
 	${confdir}/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml \
 	${confdir}/xfce4/xfconf/xfce-perchannel-xml/xfce4-notifyd.xml \
 	${confdir}/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml \
+	${confdir}/xfce4/xfconf/xfce-perchannel-xml/xfce4-screensaver.xml \
 	${confdir}/xfce4/xfconf/xfce-perchannel-xml/xfce4-session.xml \
 	${confdir}/xfce4/xfconf/xfce-perchannel-xml/xfce4-settings-editor.xml \
 	${confdir}/xfce4/xfconf/xfce-perchannel-xml/xfce4-settings-manager.xml \
@@ -125,4 +128,4 @@ FILES:${PN} =  " \
 	/usr/local/natinst/bin/dual-monitor-setup.sh \
 "
 
-RDEPENDS:${PN} = "bash niacctbase xfce4-settings xfce4-session xfce4-panel"
+RDEPENDS:${PN} = "bash niacctbase shadow xfce4-settings xfce4-session xfce4-panel xfce4-screensaver"
