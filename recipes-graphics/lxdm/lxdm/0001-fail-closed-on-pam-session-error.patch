@@ -1,0 +1,85 @@
+From: NI Linux Real-Time Maintainers <nilrt@emerson.com>
+Subject: [PATCH] Fail closed when PAM session setup fails
+
+Abort login and return to the greeter when PAM rejects the session. End the
+failed PAM transaction before allowing another login attempt.
+
+Upstream-Status: Pending
+
+diff --git a/src/auth.c b/src/auth.c
+index 2ea286a..eec8893 100644
+--- a/src/auth.c
++++ b/src/auth.c
+@@ -317,11 +317,16 @@ int lxdm_auth_session_begin(LXDM_AUTH *a,const char *name,int tty,int display,ch
+ 		pam_putenv (a->handle, env);
+ 		g_free (env);
+ 	}
+-	err = pam_open_session(a->handle, 0); /* FIXME pam session failed */
++	err = pam_open_session(a->handle, 0);
+ 	if( err != PAM_SUCCESS )
++	{
+ 		g_warning( "pam open session error \"%s\"\n", pam_strerror(a->handle, err));
+-	else
+-		a->in_session=1;
++		pam_end(a->handle, err);
++		a->handle = NULL;
++		passwd_clean(&a->pw);
++		return -1;
++	}
++	a->in_session=1;
+ 	return 0;
+ }
+ 
+diff --git a/src/pam.c b/src/pam.c
+index a377157..1c003ec 100644
+--- a/src/pam.c
++++ b/src/pam.c
+@@ -299,15 +299,16 @@ int lxdm_auth_session_begin(LXDM_AUTH *a,const char *name,int tty,int display,ch
+ 		pam_putenv (a->handle, env);
+ 		g_free (env);
+ 	}
+-	err = pam_open_session(a->handle, 0); /* FIXME pam session failed */
++	err = pam_open_session(a->handle, 0);
+ 	if( err != PAM_SUCCESS )
+ 	{
+ 		g_warning( "pam open session error \"%s\"\n", pam_strerror(a->handle, err));
++		pam_end(a->handle, err);
++		a->handle = NULL;
++		passwd_clean(&a->pw);
++		return -1;
+ 	}
+-	else
+-	{
+-		a->in_session=1;
+-	}
++	a->in_session=1;
+ 	return 0;
+ }
+ 
+diff --git a/src/lxdm.c b/src/lxdm.c
+index a37f051..48f0bbb 100644
+--- a/src/lxdm.c
++++ b/src/lxdm.c
+@@ -1347,7 +1347,21 @@ void lxdm_do_login(struct passwd *pw, char *session, char *lang, char *option)
+ 		s->ckc=NULL;
+ 	}
+ #endif
+-	lxdm_auth_session_begin(&s->auth,session_name,s->tty,s->display,s->mcookie);
++	if(lxdm_auth_session_begin(&s->auth,session_name,s->tty,s->display,s->mcookie)!=0)
++	{
++		g_warning("unable to open PAM session; refusing login");
++		lxsession_stop(s);
++		g_clear_pointer(&s->option, g_free);
++		g_free(session_name);
++		g_free(session_exec);
++		g_free(session_desktop_names);
++		if(alloc_session)
++			g_free(session);
++		if(alloc_lang)
++			g_free(lang);
++		lxsession_greeter();
++		return;
++	}
+ #if HAVE_LIBCK_CONNECTOR
+ #if HAVE_LIBPAM
+ 	if(!s->ckc && (!s->auth.handle || !pam_getenv(s->auth.handle,"XDG_SESSION_COOKIE")))
