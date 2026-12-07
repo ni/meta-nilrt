@@ -38,7 +38,6 @@ RDEPENDS:${PN} += "\
 	busybox-udhcpd \
 	busybox-zcip \
 	coreutils-hostname \
-	crio-support-scripts \
 	cronie \
 	curl \
 	daemonize \
@@ -98,6 +97,7 @@ RDEPENDS:${PN} += "\
 RDEPENDS:${PN}:append:x64 = "\
 	packagegroup-kernel-modules-essential \
 	clevis \
+	crio-support-scripts \
 	cryptsetup \
 	dmidecode \
 	e2fsprogs \
