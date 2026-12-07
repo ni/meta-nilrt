@@ -43,6 +43,5 @@ do_install() {
 
 
 FILES_${PN} += "${sysconfdir}/default/xserver-xfce"
-# Get util-linux for su
-RDEPENDS:${PN} = "xserver-xorg xinit xfce4-session util-linux"
+RDEPENDS:${PN} = "xserver-xorg lxdm xfce4-session"
 RCONFLICTS:${PN} = "xserver-nodm-init"
