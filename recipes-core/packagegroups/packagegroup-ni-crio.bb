@@ -10,6 +10,7 @@ PACKAGE_ARCH = "${MACHINE_ARCH}"
 inherit packagegroup
 
 RDEPENDS:${PN} = "\
-    crio-support-scripts \
     niwatchdogpet \
 "
+
+RDEPENDS:${PN}:append:x64 = " crio-support-scripts"
