@@ -526,8 +526,13 @@ python do_package:prepend() {
 
     # Track the kernel version, like recipes inheriting kernelsrc. Only the
     # base version is used since the local version suffix (e.g. the git hash)
-    # does not sort; newer kernels with the same base version rely on PKGR.
+    # does not sort. Opkg treats equal versions as the same package, so when
+    # NILRT_KERNEL_BUILD_NUMBER is set it goes into PKGR, keeping ${PR} and
+    # ${EXTENDPRAUTO} so builds with the same number still get distinct revisions.
     d.setVar('PKGV', kernel_version.split('-')[0])
+    build_number = d.getVar('NILRT_KERNEL_BUILD_NUMBER')
+    if build_number:
+        d.setVar('PKGR', '${PR}.' + build_number + '${EXTENDPRAUTO}')
 
     pn = d.getVar('PN')
     rdepends = bb.utils.explode_dep_versions2(d.getVar('RDEPENDS:' + pn) or '')
