@@ -259,16 +259,49 @@ genscript_ini_tokens () {
 	echo_verbose 2 "finished"
 }
 
+# FILES are relative to /mnt/userfs, the root that save/restore tar against.
 add_to_files () {
 	for f in "$@"; do
-		[[ -a /$f ]] && FILES+=("$f")
+		[[ -a /mnt/userfs/$f ]] && FILES+=("$f")
+	done
+	return 0
+}
+
+# Absolute paths claimed by packages in the image mounted at /mnt/userfs.
+# One cat per list file: busybox find's "{} +" batching overflows ARG_MAX on full images.
+installed_package_paths () {
+	# A freshly formatted userfs has no package database; that means no owned paths.
+	find /mnt/userfs/var/lib/opkg/info -name '*.list' -exec cat {} \; 2>/dev/null || true
+}
+
+# tar matches --exclude names as glob patterns, so escape glob characters to match
+# a marker name literally.
+glob_escape () {
+	local s=$1
+	s=${s//\\/\\\\}
+	s=${s//\*/\\*}
+	s=${s//\?/\\?}
+	s=${s//\[/\\[}
+	printf '%s' "$s"
+}
+
+# Hand-made firewall markers only. A marker owned by an installed package comes
+# from that package in the next image, so it is neither saved nor removed here.
+add_user_markers () {
+	local m rel owned
+	owned=$(installed_package_paths)
+	for m in /mnt/userfs/etc/ni/firewall/open.d/*; do
+		# -L keeps absolute symlink markers: -f would resolve their targets on the safe-mode root.
+		[[ -f $m || -L $m ]] || continue
+		rel=etc/ni/firewall/open.d/${m##*/}
+		grep -qxF "/$rel" <<< "$owned" || FILES+=("$rel")
 	done
 	return 0
 }
 
 rm_files () {
 	if (( ${#FILES[@]} )); then
-		cd /
+		cd /mnt/userfs
 		run_cmd rm -rf "${FILES[@]}"
 		cd "$OLDPWD"
 	fi
@@ -316,9 +349,12 @@ add_group_kitchensink () {
 	TOKENS+=(
 		"SYSTEMSETTINGS;Host_Name"
 	)
-	# firewalld config (all runmode targets). Only existing paths are persisted.
+	# firewalld config and ownership state (all runmode targets). Only existing paths are persisted.
 	add_to_files etc/firewalld
 	add_to_files etc/sysconfig/firewalld
+	add_user_markers
+	# Without this, ni-firewall-apply cannot tell which restored services it opened.
+	add_to_files var/lib/ni/firewall/applied
 	add_to_files etc/natinst/share/openvpn
 	add_to_files etc/natinst/share/certstore
 	add_to_files etc/natinst/share/ssh
@@ -443,6 +479,16 @@ do_restore () {
 	local -r TAR_PATH="$DIR/$TARBALL"
 	echo_verbose 2 "Extracting tarball $TAR_PATH..."
 	local -a TAR_ARGS=(-f "$TAR_PATH" "${BASE_TAR_OPTS[@]}" -C /mnt/userfs)
+	# An archived marker that the destination image's packages now own must not
+	# overwrite that package's declaration, so skip it during extraction.
+	# Exclusions come from the destination's package database, not from parsing
+	# `tar t`, which quotes special characters in names. Excluding a name that is
+	# not in the archive is harmless.
+	local owned m
+	owned=$(installed_package_paths)
+	while IFS= read -r m; do
+		TAR_ARGS+=("--exclude=$(glob_escape "${m#/}")")
+	done < <(grep '^/etc/ni/firewall/open\.d/.' <<< "$owned" || true)
 	if (( $VERBOSE >= 2 )); then TAR_ARGS+=(-v); fi
 	echo_verbose 1 "tar x ${TAR_ARGS[*]}"
 	if [[ -z $NOEXEC ]]; then
