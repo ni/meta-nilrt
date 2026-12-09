@@ -61,3 +61,16 @@ firewalld_apply_dropins() {\
 		bbfatal "could not add the ni-firewall-apply step to the firewalld init script"
 	fi
 }
+
+# meta-oe deletes ${datadir}/polkit-1 when polkit is not a distro feature. Once udisks2
+# (via fwupd) pulls polkit in at runtime, polkit rejects every firewall-cmd call without
+# the FirewallD actions. Restore them as a postfunc so they land after that deletion.
+# With polkit enabled, upstream's install-data-hook already installs the policy, so skip.
+install_firewalld_polkit_policy () {
+	if ${@bb.utils.contains('DISTRO_FEATURES', 'polkit', 'false', 'true', d)}; then
+		install -d ${D}${datadir}/polkit-1/actions
+		install -m 0644 ${S}/config/org.fedoraproject.FirewallD1.server.policy.in \
+			${D}${datadir}/polkit-1/actions/org.fedoraproject.FirewallD1.policy
+	fi
+}
+do_install[postfuncs] += "install_firewalld_polkit_policy"
