@@ -16,6 +16,32 @@ FIT_DESC = "Kernel fitImage for ${DISTRO_NAME}/${PKGV}/${MACHINE}"
 
 DEPENDS += "u-boot"
 
+# Install the runmode ITB to the temporary boot/runmode/ location first, and
+# move it to boot/ in the postinst, so u-boot never sees a partially-installed
+# kernel. Same flow as the BSI install, see nilrt-base-system-image.postinst.
+RUNMODE_TMP_ITB = "${KERNEL_IMAGEDEST}/runmode/linux_runmode.itb"
+RUNMODE_ITB = "${KERNEL_IMAGEDEST}/linux_runmode.itb"
+
+do_install() {
+    install -d "${D}/${KERNEL_IMAGEDEST}/runmode"
+    install -m 0644 "${B}/fitImage" "${D}/${RUNMODE_TMP_ITB}"
+}
+
+FILES:${PN} = "${RUNMODE_TMP_ITB}"
+
+pkg_postinst_ontarget:${PN} () {
+    if [ -f "/${RUNMODE_TMP_ITB}" ]; then
+        mv "/${RUNMODE_TMP_ITB}" "/${RUNMODE_ITB}" || exit 1
+        rmdir "/${KERNEL_IMAGEDEST}/runmode" 2>/dev/null || true
+    fi
+}
+
+pkg_prerm:${PN} () {
+    if [ "$1" = "remove" ]; then
+        rm -f "$D/${RUNMODE_ITB}"
+    fi
+}
+
 do_prepare_bootscript() {
     # Copy bootscript.txt from u-boot’s deploy dir into our sources
     cp ${DEPLOY_DIR_IMAGE}/bootscript.txt ${UNPACKDIR}/bootscript.txt
