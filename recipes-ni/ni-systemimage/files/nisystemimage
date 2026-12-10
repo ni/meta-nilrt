@@ -547,7 +547,11 @@ wipe_fs () {
 	local OLDPWD="$PWD"
 	cd $WORKING_USERFS
 
-	run_cmd xargs -0 -r -s 64000 rm -rf < "$FILES_TO_DELETE_LIST"
+	# Immutable or append-only files (e.g. the AIDE baseline) cannot be unlinked,
+	# even by root, so clear those attributes on each batch before removing it.
+	run_cmd xargs -0 -r -s 64000 sh -c \
+		'chattr -R -i -a -- "$@" 2>/dev/null; exec rm -rf -- "$@"' sh \
+		< "$FILES_TO_DELETE_LIST"
 	# Don't delete $FILES_TO_DELETE_LIST — it's useful to keep it around for
 	# testing
 
