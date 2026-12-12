@@ -83,17 +83,11 @@ fixup_kernel_x64[depends] += "${RAMDISK_IMAGE}:do_image_complete"
 ROOTFS_POSTPROCESS_COMMAND:append:x64 = " fixup_kernel_x64; "
 
 
-# Give the ARMv7 runmode ITB a distinct name from the safemode ITB.
+# The runmode ITB is provided by linux-nilrt-fitimage at boot/runmode/, which
+# the BSI postinst moves to boot/. Remove the generic fitImage from the top
+# level of boot/ so only the runmode ITB is left.
 fixup_kernel_armv7a () {
-	# Stage the ITB under boot/runmode/ rather than directly in boot/.
-	# This prevents u-boot from attempting to boot a partially-extracted
-	# runmode installation: if BSI extraction fails (e.g. disk full), postinst
-	# never runs, so the ITB is never moved to its final /boot location and
-	# u-boot will correctly treat runmode as not installed.
-	install -d "${IMAGE_ROOTFS}/${KERNEL_IMAGEDEST}/runmode"
-	mv "${IMAGE_ROOTFS}/${KERNEL_IMAGEDEST}/fitImage" "${IMAGE_ROOTFS}/${KERNEL_IMAGEDEST}/runmode/linux_runmode.itb"
 	find ${IMAGE_ROOTFS}/${KERNEL_IMAGEDEST} -maxdepth 1 -type f \
-		! -name 'linux_runmode.itb' \
 		-exec rm -f {} +
 }
 ROOTFS_POSTPROCESS_COMMAND:append:armv7a = " fixup_kernel_armv7a; "
