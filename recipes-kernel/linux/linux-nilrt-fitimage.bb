@@ -8,6 +8,10 @@ LIC_FILES_CHKSUM = "file://${COREBASE}/meta/files/common-licenses/GPL-2.0-with-L
 
 inherit linux-kernel-base kernel-fit-image
 
+# Above the r0.<n> revisions built before, so devices with them upgrade. Local
+# builds got r0.1 while the published feed already had r0.125.
+PR = "r1"
+
 # Set the version of this recipe to the version of the included kernel
 # (without taking the long way around via PV)
 PKGV = "${@get_kernelversion_file("${STAGING_KERNEL_BUILDDIR}")}"
