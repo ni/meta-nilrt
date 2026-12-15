@@ -13,6 +13,7 @@ RDEPENDS:${PN} = "\
 	packagegroup-ni-crio \
 	packagegroup-ni-initramfs \
 	packagegroup-ni-internal-deps \
+	packagegroup-ni-kernel \
 	packagegroup-ni-ptest-smoke \
 	packagegroup-ni-restoremode \
 	packagegroup-ni-runmode \
