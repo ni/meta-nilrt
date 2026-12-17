@@ -10,13 +10,13 @@ RDEPENDS:${PN} = "\
 	       udev \
 "
 
-SRC_URI = "git://github.com/mcgrof/crda.git;protocol=https;branch=master \
-           file://0001-crda-fix-compile-warning-on-pcc-for-reglib-for-strin.patch \
-           "
-SRCREV = "47b1aaa36e770be587c33f0f5345fe8df550aabc"
+SRC_URI = "git://git.kernel.org/pub/scm/linux/kernel/git/mcgrof/crda.git;protocol=https;branch=master"
+SRCREV = "9856751feaf7b102547cea678a5da6c94252d83d"
 
 CFLAGS:append = " -DCONFIG_LIBNL32 -I${STAGING_INCDIR}/libnl3"
 LDFLAGS:append = " -lnl-3 -lnl-genl-3 -lm"
+
+do_configure[noexec] = "1"
 
 do_compile() {
         ${CC} ${CFLAGS} ${S}/reglib.c ${S}/crda.c -o crda ${LDFLAGS}

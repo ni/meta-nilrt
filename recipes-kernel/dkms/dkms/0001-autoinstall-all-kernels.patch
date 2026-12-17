@@ -31,11 +31,11 @@ diff --git a/dkms_framework.conf.in b/dkms_framework.conf.in
 index b3ea3e9..30d5f1d 100644
 --- a/dkms_framework.conf.in
 +++ b/dkms_framework.conf.in
-@@ -23,7 +23,7 @@
+@@ -25,7 +25,7 @@
  
  # Automatic installation and upgrade for all installed kernels if set to a
- # non-null value:
--# autoinstall_all_kernels=""
+ # non-null value, otherwise only for the current and newest installed kernel:
+-# autoinstall_all_kernels="yes"
 +autoinstall_all_kernels="true"
  
  # Location of the sign-file kernel binary. $kernelver can be used in path to

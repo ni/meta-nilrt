@@ -21,7 +21,7 @@ DEPENDS = ""
 SRC_URI = "\
 	git://github.com/nemtrif/utfcpp;branch=master;protocol=https \
 "
-SRCREV = "6be08bbea14ffa0a5c594257fb6285a054395cd7"
+SRCREV = "e8d9f678e249b8553a168c5b3656231745428a33"
 
 
 inherit cmake

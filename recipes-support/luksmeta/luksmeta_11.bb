@@ -14,9 +14,9 @@ DEPENDS = "\
 
 
 SRC_URI = "\
-    https://github.com/latchset/luksmeta/releases/download/v10/luksmeta-10.tar.bz2 \
+    https://github.com/latchset/luksmeta/releases/download/v${PV}/${BP}.tar.bz2 \
 "
-SRC_URI[sha256sum] = "a842538ba39680c8319c41dac0bcc082fe40fb43342561761925c0daa1a48f28"
+SRC_URI[sha256sum] = "0a9649fec5643cdd33329bda01e1826754e653818b9532464c7dff49af47a3cb"
 
 
 inherit autotools pkgconfig

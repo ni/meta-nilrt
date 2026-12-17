@@ -1,21 +1,21 @@
 SUMMARY = "Dynamic Kernel Module System (DKMS)"
 DESCRIPTION = "DKMS is a framework designed to allow individual kernel modules to be upgraded without changing the whole kernel. It is also very easy to rebuild modules as you upgrade kernels."
-HOMEPAGE = "https://github.com/dell/dkms/"
-BUGTRACKER = "https://github.com/dell/dkms/issues"
+HOMEPAGE = "https://github.com/dkms-project/dkms/"
+BUGTRACKER = "https://github.com/dkms-project/dkms/issues"
 SECTION = "kernel"
 LICENSE = "GPL-2.0-only"
-LIC_FILES_CHKSUM = "file://COPYING;md5=b234ee4d69f5fce4486a80fdaf4a4263"
+LIC_FILES_CHKSUM = "file://COPYING;md5=570a9b3749dd0463a1778803b12a6dce"
 
 
-PV = "3.0.13"
+PV = "3.5.1"
 
 
 SRC_URI = "\
-	git://github.com/dell/dkms.git;protocol=https;branch=main \
+	git://github.com/dkms-project/dkms.git;protocol=https;branch=main \
 	file://0001-autoinstall-all-kernels.patch \
 "
 
-SRCREV = "4d466bf727347408307aa28ab4f090488360b592"
+SRCREV = "cb46b0edab2302f5f992c2b68d0e654290456652"
 
 
 # dkms does not ship a configure script and is not autotools-based.
@@ -27,12 +27,10 @@ do_compile[noexec] = "1"
 
 
 do_install() {
-	oe_runmake install DESTDIR=${D} LIBDIR=${libdir}/dkms
+	oe_runmake install DESTDIR=${D} SBIN=${sbindir} LIBDIR=${libdir}/dkms MODDIR=${nonarch_base_libdir}/modules
+	install -Dm 0755 dkms_common.postinst ${D}${libdir}/dkms/common.postinst
+	install -Dm 0755 dkms_autoinstaller ${D}${libdir}/dkms/dkms_autoinstaller
 }
-
-
-# We don't need the dist/ tarball.
-EXTRA_OEMAKE += " -o tarball"
 
 INSANE_SKIP:${PN} += "dev-deps"
 
