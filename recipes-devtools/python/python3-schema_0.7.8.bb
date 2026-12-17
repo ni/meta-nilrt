@@ -6,10 +6,10 @@ converted from JSON/YAML (or something else) to Python data-types.\
 "
 HOMEPAGE = "https://github.com/keleshev/schema"
 LICENSE = "MIT"
-LIC_FILES_CHKSUM = "file://LICENSE-MIT;md5=09b77fb74986791a3d4a0e746a37d88f"
+LIC_FILES_CHKSUM = "file://LICENSE-MIT;md5=7e70914c99a6ec706baa9fad5e0502df"
 
 
-SRC_URI[sha256sum] = "f06717112c61895cabc4707752b88716e8420a8819d71404501e114f91043197"
+SRC_URI[sha256sum] = "e86cc08edd6fe6e2522648f4e47e3a31920a76e82cce8937535422e310862ab5"
 
 
 inherit pypi setuptools3

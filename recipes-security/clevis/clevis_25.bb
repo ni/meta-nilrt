@@ -22,7 +22,7 @@ DEPENDS = "\
 SRC_URI = "\
 	https://github.com/latchset/clevis/releases/download/v${PV}/${BP}.tar.xz \
 "
-SRC_URI[sha256sum] = "a0388a544c77139dc751cdbf66bdd38fc29c43f9e81a1cdfd119c84109ffca3f"
+SRC_URI[sha256sum] = "14c07dbdedec9d32896a50cfda6862d4853f51ac069f30708470954956a3929f"
 
 
 # ==============================================================================

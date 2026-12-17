@@ -3,11 +3,11 @@ SECTION = "devel/python"
 HOMEPAGE = "https://docs.python.org/3/library/configparser.html"
 LICENSE = "MIT"
 
-LIC_FILES_CHKSUM = "file://PKG-INFO;beginline=10;endline=10;md5=23f9ad5cad3d8cc0336e2a5d8a87e1fa"
+LIC_FILES_CHKSUM = "file://LICENSE;md5=2e21c3f75eb8d9427c8a611a8e83e9d6"
 
-SRC_URI[sha256sum] = "1b35798fdf1713f1c3139016cfcbc461f09edbf099d1fb658d4b7479fcaa3daa"
+SRC_URI[sha256sum] = "2e148379c75806e4ab879bea6245774c65b6206236f4b3d74d8231cb1c46c741"
 
-DEPENDS += "${PYTHON_PN}-setuptools-scm-native ${PYTHON_PN}-toml-native"
+DEPENDS += "python3-setuptools-scm-native python3-coherent-licensed-native"
 inherit pypi python_setuptools_build_meta
 
 BBCLASSEXTEND = "native nativesdk"
