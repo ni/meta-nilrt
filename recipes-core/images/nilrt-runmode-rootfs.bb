@@ -18,6 +18,7 @@ IMAGE_INSTALL = "\
 	packagegroup-ni-runmode \
 	packagegroup-ni-wifi \
 	dkms \
+	kernel-autoremove \
 "
 
 IMAGE_INSTALL:append:x64 = "\
