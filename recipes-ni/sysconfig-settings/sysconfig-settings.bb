@@ -71,7 +71,7 @@ do_install () {
 }
 
 pkg_postinst_ontarget:${PN} () {
-	TARGET_CLASS=$(fw_printenv -n TargetClass 2>&1)
+	TARGET_CLASS=$(fw_printenv -n TargetClass 2>/dev/null || true)
 
 	ln -sf ${settingsdatadir}/target_common.ini ${systemsettingsdir}/target_common.ini
 	# Ethernet RIO targets should not have RT startup settings
@@ -136,7 +136,7 @@ pkg_postinst_ontarget:${PN}-console:x64 () {
 
 pkg_postinst_ontarget:${PN}-console:armv7a () {
 	# Add console out if it's not an Ethernet RIO target
-	TARGET_CLASS=$(fw_printenv -n TargetClass 2>&1)
+	TARGET_CLASS=$(fw_printenv -n TargetClass 2>/dev/null || true)
 	if ! [ "$TARGET_CLASS" = "Ethernet RIO" ]; then
 		ln -sf ${settingsdatadir}/consoleout.ini ${systemsettingsdir}/consoleout.ini
 	fi
