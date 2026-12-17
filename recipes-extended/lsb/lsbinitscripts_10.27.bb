@@ -8,7 +8,7 @@ LIC_FILES_CHKSUM = "file://COPYING;md5=b234ee4d69f5fce4486a80fdaf4a4263"
 DEPENDS = "popt glib-2.0"
 
 SRC_URI = "git://github.com/fedora-sysv/initscripts;protocol=https;branch=main"
-SRCREV = "79ec53026623b76d890b6dcdebf30d0c52d11a8b"
+SRCREV = "849d5b047eb1728ab0baee88795e4b43673922b2"
 UPSTREAM_CHECK_GITTAGREGEX = "^(?P<pver>\d+(\.\d+)+)"
 
 
