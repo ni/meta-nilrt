@@ -9,6 +9,7 @@ RDEPENDS:${PN} += "xfce4-session ${@bb.utils.contains('DISTRO_FEATURES', 'pam', 
 
 do_install:append() {
 	sed -i -e 's|^# session=.*|session=${bindir}/startxfce4|' \
+		-e 's|^# *autologin=.*|autologin=lvuser|' \
 		-e 's|^skip_password=.*|skip_password=0|' \
 		-e 's|^disable=0|disable=1|' \
 		${D}${sysconfdir}/lxdm/lxdm.conf
