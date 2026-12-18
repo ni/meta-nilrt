@@ -1,0 +1,166 @@
+From: NI Linux Real-Time Maintainers <nilrt@emerson.com>
+Subject: [PATCH] Preserve the persistent LabVIEW RT X client on logout
+
+LVRT is supervised independently of the desktop session. Disconnecting its
+X client during desktop logout also terminates the runtime and running VIs.
+Keep only clients whose server-reported local PID belongs to lvuser and
+executes the installed LVRT binary. Do not trust client-set window properties
+or exempt other clients running as lvuser.
+
+Use X-Resource 1.2 to identify the peer process. If identification is not
+available, retain normal cleanup rather than preserving unknown clients.
+This intentionally shares the X server with the persistent runtime and does
+not provide isolation between lvuser and the greeter.
+
+Upstream-Status: Inappropriate [NILRT-specific LabVIEW runtime integration]
+
+--- a/configure.ac
++++ b/configure.ac
+@@ -148,12 +148,12 @@
+ 		CFLAGS="$CFLAGS -DLXDM_XCONN_XLIB"
+ 
+ 	 else
+-		PKG_CHECK_MODULES(XCONN,"xcb")
++		PKG_CHECK_MODULES(XCONN,"xcb xcb-res")
+ 		AC_SUBST(XCONN_CFLAGS)
+ 		AC_SUBST(XCONN_LIBS)
+ 		CFLAGS="$CFLAGS -DLXDM_XCONN_XCB"
+ 	 fi],
+-	[PKG_CHECK_MODULES(XCONN,"xcb")
++	[PKG_CHECK_MODULES(XCONN,"xcb xcb-res")
+ 	 AC_SUBST(XCONN_CFLAGS)
+ 	 AC_SUBST(XCONN_LIBS)
+ 	 CFLAGS="$CFLAGS -DLXDM_XCONN_XCB"
+--- a/src/xconn.c
++++ b/src/xconn.c
+@@ -11,8 +11,12 @@
+ #endif
+ 
+ #ifdef LXDM_XCONN_XCB
++#include <errno.h>
++#include <pwd.h>
++#include <sys/stat.h>
+ #include <xcb/xcb.h>
+ #include <xcb/xproto.h>
++#include <xcb/res.h>
+ #endif
+ 
+ #ifdef LXDM_XCONN_XLIB
+@@ -243,6 +247,89 @@
+ 
+ #endif
+ 
++static gboolean xconn_has_client_pids(xconn_t c)
++{
++	const xcb_query_extension_reply_t *extension;
++	xcb_res_query_version_reply_t *version;
++	gboolean supported;
++
++	extension=xcb_get_extension_data(c->c,&xcb_res_id);
++	if(!extension || !extension->present)
++	{
++		g_warning("X-Resource unavailable; LVRT cannot be preserved on logout");
++		return FALSE;
++	}
++	version=xcb_res_query_version_reply(c->c,
++		xcb_res_query_version(c->c,1,2),NULL);
++	supported=version && (version->server_major>1 ||
++		(version->server_major==1 && version->server_minor>=2));
++	free(version);
++	if(!supported)
++		g_warning("X-Resource 1.2 required to preserve LVRT on logout");
++	return supported;
++}
++
++static gboolean xconn_is_lvrt_process(uint32_t pid,uid_t uid)
++{
++	char path[64],executable[4096];
++	struct stat st;
++	ssize_t length;
++
++	if(!pid || pid>G_MAXINT)
++		return FALSE;
++	snprintf(path,sizeof(path),"/proc/%u",pid);
++	if(stat(path,&st)!=0)
++	{
++		g_debug("Cannot inspect X client PID %u: %s",pid,g_strerror(errno));
++		return FALSE;
++	}
++	if(st.st_uid!=uid)
++		return FALSE;
++	snprintf(path,sizeof(path),"/proc/%u/exe",pid);
++	length=readlink(path,executable,sizeof(executable)-1);
++	if(length<0)
++	{
++		g_debug("Cannot identify X client PID %u: %s",pid,g_strerror(errno));
++		return FALSE;
++	}
++	executable[length]=0;
++	return !strcmp(executable,"/usr/local/natinst/labview/lvrt");
++}
++
++static gboolean xconn_is_lvrt_client(xconn_t c,xcb_window_t window,uid_t uid)
++{
++	xcb_res_client_id_spec_t spec={window,XCB_RES_CLIENT_ID_MASK_LOCAL_CLIENT_PID};
++	xcb_res_query_client_ids_reply_t *reply;
++	xcb_res_client_id_value_iterator_t iter;
++	gboolean preserve=FALSE;
++
++	/* X-Resource supplies the peer PID; _NET_WM_PID is client-controlled. */
++	reply=xcb_res_query_client_ids_reply(c->c,
++		xcb_res_query_client_ids(c->c,1,&spec),NULL);
++	if(!reply)
++	{
++		g_debug("X client 0x%x disappeared or its PID is unavailable",window);
++		return FALSE;
++	}
++	for(iter=xcb_res_query_client_ids_ids_iterator(reply);iter.rem;
++		xcb_res_client_id_value_next(&iter))
++	{
++		if(iter.data->spec.mask==XCB_RES_CLIENT_ID_MASK_LOCAL_CLIENT_PID &&
++			xcb_res_client_id_value_value_length(iter.data)==1)
++		{
++			uint32_t pid=*xcb_res_client_id_value_value(iter.data);
++			if(xconn_is_lvrt_process(pid,uid))
++			{
++				g_message("Preserving LVRT X client PID %u during logout cleanup",pid);
++				preserve=TRUE;
++				break;
++			}
++		}
++	}
++	free(reply);
++	return preserve;
++}
++
+ void xconn_clean(xconn_t c)
+ {
+ #if 1
+@@ -250,8 +337,15 @@
+ 	xcb_query_tree_reply_t *rep;
+ 	xcb_window_t *children;
+ 	xcb_window_t root;
++	struct passwd *pw;
++	uid_t lvuser_uid=0;
++	gboolean preserve_lvrt;
+ 	int i,len;
+ 	if(!c) return;
++	pw=getpwnam("lvuser");
++	preserve_lvrt=pw && xconn_has_client_pids(c);
++	if(pw)
++		lvuser_uid=pw->pw_uid;
+ 	root=xconn_get_root(c);
+ 	wintree = xcb_query_tree(c->c, root);
+ 	rep = xcb_query_tree_reply(c->c, wintree, 0);
+@@ -259,7 +353,10 @@
+ 	len = xcb_query_tree_children_length(rep);
+ 	children = xcb_query_tree_children(rep);
+ 	for(i=0;i<len;i++)
+-		xcb_kill_client(c->c,children[i]);
++	{
++		if(!preserve_lvrt || !xconn_is_lvrt_client(c,children[i],lvuser_uid))
++			xcb_kill_client(c->c,children[i]);
++	}
+ 	free(rep);
+ 	xconn_clear_props(c->c,root);
+ 	xcb_flush(c->c);
