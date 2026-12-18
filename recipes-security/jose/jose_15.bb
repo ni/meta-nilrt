@@ -18,9 +18,9 @@ DEPENDS = "\
 
 
 SRC_URI = "\
-	https://github.com/latchset/jose/releases/download/v14/jose-14.tar.xz \
+	https://github.com/latchset/jose/releases/download/v${PV}/${BP}.tar.xz \
 "
-SRC_URI[sha256sum] = "cee329ef9fce97c4c025604a8d237092f619aaa9f6d35fdf9d8c9052bc1ff95b"
+SRC_URI[sha256sum] = "1d055c445392aa48d709ecd6e56220384ae2b480496e270818bddf1f219c8659"
 
 
 # ==============================================================================
