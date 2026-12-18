@@ -10,12 +10,12 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=380df876633ca23587b9851600778cc0"
 
 
 SRC_URI = "\
-	git://github.com/ni/nilrt-snac;branch=master;protocol=https \
+	git://github.com/ni/nilrt-snac;branch=master;protocol=https;tag=v4.0.0 \
 	file://run-ptest \
 "
 
-SRCREV = "${AUTOREV}"
-PV = "3.2.0+git${SRCPV}"
+SRCREV = "5e36f066c398f630c75b3e7ce8cf12911e8b2745"
+PV = "4.0.0"
 
 
 inherit ptest
