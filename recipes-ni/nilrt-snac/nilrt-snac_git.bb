@@ -15,7 +15,7 @@ SRC_URI = "\
 "
 
 SRCREV = "${AUTOREV}"
-PV = "3.2.0+git${SRCPV}"
+PV = "4.0.0+git"
 
 
 inherit ptest
