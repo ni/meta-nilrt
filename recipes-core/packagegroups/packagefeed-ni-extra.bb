@@ -133,6 +133,8 @@ RDEPENDS:${PN} += "\
 	xmlto \
 "
 
+RDEPENDS:${PN}:append:x64 = "qemu"
+
 # openembedded-core/meta/recipes-extended
 RDEPENDS:${PN} += "\
 	at \
