@@ -1,0 +1,21 @@
+#!/bin/sh
+
+if [ "$(id -u)" != 0 ] || [ "${DISPLAY:-}" != ":0" ]; then
+    logger -t lxdm-lvuser-access "Refusing access setup: expected root on display :0."
+    exit 1
+fi
+
+XAUTHORITY=/var/run/lxdm/lxdm-:0.auth
+export XAUTHORITY
+
+if [ ! -r "$XAUTHORITY" ]; then
+    logger -t lxdm-lvuser-access "Cannot read display :0 authorization file."
+    exit 1
+fi
+
+if /usr/bin/xhost +SI:localuser:lvuser; then
+    logger -t lxdm-lvuser-access "Test prototype: granted lvuser access to display :0, including the greeter."
+else
+    logger -t lxdm-lvuser-access "Failed to grant lvuser access to display :0."
+    exit 1
+fi
