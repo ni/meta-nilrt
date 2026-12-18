@@ -76,63 +76,6 @@ kernel_do_install:append() {
 	rm ${D}/${KERNEL_IMAGEDEST}/System.map-${KERNEL_VERSION}
 }
 
-# Alternate kernels include this file too. Their module packages would claim
-# the same hook path, so only the primary kernel ships the hook.
-NILRT_AUTOREMOVE_HOOK = "${@'1' if d.getVar('LINUX_KERNEL_TYPE') == 'standard' else '0'}"
-
-# Removes superseded kernels after each opkg transaction (see the scripts). It
-# has its own unversioned package so images that don't need it, such as the
-# safemode initramfs, don't pull in kernel-modules.
-PACKAGES =+ "${KERNEL_PACKAGE_NAME}-autoremove"
-ALLOW_EMPTY:${KERNEL_PACKAGE_NAME}-autoremove = "1"
-DESCRIPTION:${KERNEL_PACKAGE_NAME}-autoremove = "Superseded kernel cleanup opkg hook"
-FILES:${KERNEL_PACKAGE_NAME}-autoremove = "${@bb.utils.contains('NILRT_AUTOREMOVE_HOOK', '1', '${sysconfdir}/opkg/post_invoke.d/kernel-autoremove', '', d)}"
-# The ARM hook reads the FIT description with fdtget, which ships in dtc.
-RDEPENDS:${KERNEL_PACKAGE_NAME}-autoremove:append:xilinx-zynq = " dtc"
-# The hook runs its removal in a setsid worker so opkg's post_invoke timeout
-# cannot interrupt it.
-RDEPENDS:${KERNEL_PACKAGE_NAME}-autoremove:append = " util-linux-setsid"
-
-# Lowercase image type, as used in the kernel-image-<type> package names.
-KERNEL_IMAGETYPE_LOWER = "${@d.getVar('KERNEL_IMAGETYPE').lower()}"
-
-SRC_URI:append:x64 = " file://kernel-autoremove.sh"
-
-kernel_do_install:append:x64() {
-	if [ "${NILRT_AUTOREMOVE_HOOK}" != "1" ]; then
-		return 0
-	fi
-	install -d ${D}${sysconfdir}/opkg/post_invoke.d
-	sed -e 's|@KERNEL_IMAGEDEST@|${KERNEL_IMAGEDEST}|g' \
-	    -e 's|@KERNEL_IMAGETYPE@|${KERNEL_IMAGETYPE}|g' \
-	    -e 's|@KERNEL_IMAGETYPE_LOWER@|${KERNEL_IMAGETYPE_LOWER}|g' \
-	    ${UNPACKDIR}/kernel-autoremove.sh > ${D}${sysconfdir}/opkg/post_invoke.d/kernel-autoremove
-	chmod 0755 ${D}${sysconfdir}/opkg/post_invoke.d/kernel-autoremove
-}
-
-# ARM32 has no kernel-image-bzimage; the hook keys off the ITB version and the
-# kernel-<kver> packages instead (see the script).
-SRC_URI:append:xilinx-zynq = " file://kernel-autoremove-arm.sh"
-
-kernel_do_install:append:xilinx-zynq() {
-	if [ "${NILRT_AUTOREMOVE_HOOK}" != "1" ]; then
-		return 0
-	fi
-	install -d ${D}${sysconfdir}/opkg/post_invoke.d
-	install -m 0755 ${UNPACKDIR}/kernel-autoremove-arm.sh ${D}${sysconfdir}/opkg/post_invoke.d/kernel-autoremove
-}
-
-# Containers built before the marker existed have /init and no nilrt-container
-# marker. The first start removes /postinst, so the persistent container opkg
-# wrapper is the other signal. Runmode devices have neither. The base and hook
-# postinsts both create the marker, so the guards see it whichever package is
-# upgraded first.
-NILRT_CONTAINER_MARKER = "if [ -f /init ] && { [ -f /postinst ] || [ -f /usr/local/bin/opkg ]; }; then install -d /etc/natinst && touch /etc/natinst/nilrt-container; fi"
-
-pkg_postinst_ontarget:${KERNEL_PACKAGE_NAME}-autoremove () {
-	${NILRT_CONTAINER_MARKER}
-}
-
 pkg_postinst_ontarget:${KERNEL_PACKAGE_NAME}-base:append:xilinx-zynq () {
 	${NILRT_CONTAINER_MARKER}
 }

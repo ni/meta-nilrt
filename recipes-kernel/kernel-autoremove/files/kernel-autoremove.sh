@@ -86,38 +86,64 @@ module_of() {
 # Set when opkg could not take its lock, so the worker retries the pass.
 locked=0
 
-# Remove one superseded release: its image, kernel base and auto-installed
-# modules, in one transaction. Skipped if an explicitly installed package
-# still needs the kernel base.
+# Run 'opkg remove' on the packages in $@ as one transaction. Sets 'locked' if
+# opkg could not take its lock, and returns opkg's status.
+opkg_remove() {
+	out=`NILRT_KERNEL_AUTOREMOVE=1 opkg remove "$@" </dev/null 2>&1`
+	rc=$?
+	echo "$out" | logger -t kernel-autoremove
+	case "$out" in *"Could not lock"*|*"privilege lock"*) locked=1 ;; esac
+	return $rc
+}
+
+# Remove one superseded release. The kernel base goes first, with its
+# auto-installed modules and the image metapackage. The bzImage package follows
+# in its own transaction. Skipped if an explicitly installed package still
+# needs the kernel base.
 remove_release() {
 	kver=$1
 	installed=`opkg list-installed 2>/dev/null | awk '{print $1}'`
-	rel=
-	# The image metapackages depend on the bzImage, so they go in the same
-	# transaction or opkg refuses the removal.
-	for dep in "$IMAGE_PREFIX$kver" "kernel-image-$kver" "kernel-$kver"; do
-		echo "$installed" | grep -Fqx "$dep" && rel="$rel $dep"
-	done
-	[ -n "$rel" ] || return
-	case " $rel " in *" $IMAGE_PREFIX$kver "*) link_guarded "$IMAGE_PREFIX$kver" || return ;; esac
-	keep=0
-	for dep in `dependents_of "kernel-$kver"`; do
-		case " $rel " in *" $dep "*) continue ;; esac
-		# Only this release's auto-installed modules go with it. Any other
-		# dependent still needs the kernel base, so the release is kept.
-		if module_of "$dep" "$kver" && auto_installed "$dep"; then rel="$rel $dep"; else keep=1; fi
-	done
-	[ "$keep" = 0 ] || return
+	image="$IMAGE_PREFIX$kver"
+	meta="kernel-image-$kver"
+	base="kernel-$kver"
+	if echo "$installed" | grep -Fqx "$image"; then
+		link_guarded "$image" || return
+	fi
 
-	# Re-check the boot target right before removing, in case a transaction changed it.
-	[ "`boot_release`" = "$bootrel" ] || return
-	out=`NILRT_KERNEL_AUTOREMOVE=1 opkg remove --autoremove $rel </dev/null 2>&1`
-	echo "$out" | logger -t kernel-autoremove
-	case "$out" in *"Could not lock"*|*"privilege lock"*) locked=1 ;; esac
+	# The base prerm refuses removal once this release's bzImage file is gone,
+	# so the bzImage package waits until the base is removed.
+	pass1=
+	if echo "$installed" | grep -Fqx "$base"; then
+		keep=0
+		for dep in `dependents_of "$base"`; do
+			case " $pass1 " in *" $dep "*) continue ;; esac
+			# Only this release's auto-installed modules go with it. Any other
+			# dependent still needs the kernel base, so the release is kept.
+			if module_of "$dep" "$kver" && auto_installed "$dep"; then
+				pass1="$pass1 $dep"
+			else
+				keep=1
+			fi
+		done
+		[ "$keep" = 0 ] || return
+		pass1="$pass1 $base"
+	fi
+	# The metapackage depends on the bzImage package, so it must go before that.
+	echo "$installed" | grep -Fqx "$meta" && pass1="$pass1 $meta"
+	if [ -n "$pass1" ]; then
+		# Re-check the boot target right before removing, in case a transaction changed it.
+		[ "`boot_release`" = "$bootrel" ] || return
+		opkg_remove $pass1 || return
+	fi
 
-	# Safety net: relink the boot target if the image postrm left the link missing.
-	if [ ! -L @KERNEL_IMAGETYPE@ ] && [ -f "@KERNEL_IMAGETYPE@-$bootrel" ]; then
-		ln -s "@KERNEL_IMAGETYPE@-$bootrel" @KERNEL_IMAGETYPE@
+	if echo "$installed" | grep -Fqx "$image"; then
+		[ "`boot_release`" = "$bootrel" ] || return
+		opkg_remove "$image"
+
+		# Safety net: relink the boot target if the image postrm left the link missing.
+		if [ ! -L @KERNEL_IMAGETYPE@ ] && [ -f "@KERNEL_IMAGETYPE@-$bootrel" ]; then
+			ln -s "@KERNEL_IMAGETYPE@-$bootrel" @KERNEL_IMAGETYPE@
+		fi
 	fi
 }
 

@@ -21,6 +21,7 @@ RDEPENDS:${PN} = "\
 	glibc-gconv-cp936 \
 	glibc-gconv-iso8859-1 \
 	iproute2-tc \
+	kernel-autoremove \
 	ldd \
 	libmpc \
 	libpython3 \
@@ -127,7 +128,6 @@ RDEPENDS:${PN} = "\
 "
 
 RDEPENDS:${PN}:append:x64 = "\
-	kernel-autoremove \
 	linux-firmware-i915 \
 	kernel-module-radeon \
 	linux-firmware-radeon \
@@ -147,6 +147,5 @@ RDEPENDS:${PN}:append:x64 = "\
 "
 
 RDEPENDS:${PN}:append:xilinx-zynq = "\
-	kernel-autoremove \
 	linux-nilrt-fitimage \
 "
