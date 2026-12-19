@@ -42,6 +42,12 @@ pkg_postinst_ontarget:${PN} () {
 
 pkg_prerm:${PN} () {
     if [ "$1" = "remove" ]; then
+        # On a live device the deployed ITB is the only runmode boot image, so
+        # refuse to remove it. Containers and offline roots have no boot to lose.
+        if [ -z "$D" ] && [ ! -f /etc/natinst/nilrt-container ] && [ -f "/${RUNMODE_ITB}" ]; then
+            echo "Error: refusing to remove the only runmode boot image ${RUNMODE_ITB}."
+            exit 1
+        fi
         rm -f "$D/${RUNMODE_ITB}"
     fi
 }

@@ -2,6 +2,8 @@ SUMMARY = "Runmode specific packages for NI Linux Realtime distribution"
 LICENSE = "MIT"
 
 PACKAGE_ARCH = "${MACHINE_ARCH}"
+# New dependency on kernel-autoremove; the bump lets opkg upgrade existing targets.
+PR = "r1"
 
 inherit packagegroup
 
@@ -19,6 +21,7 @@ RDEPENDS:${PN} = "\
 	glibc-gconv-cp936 \
 	glibc-gconv-iso8859-1 \
 	iproute2-tc \
+	kernel-autoremove \
 	ldd \
 	libmpc \
 	libpython3 \
