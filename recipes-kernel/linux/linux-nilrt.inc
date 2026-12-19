@@ -220,6 +220,18 @@ pkg_prerm:${KERNEL_PACKAGE_NAME}-base:append:x64 () {
 	# block it.
 	[ "$1" = "remove" ] || exit 0
 
+	# The cleanup hook checks the boot target before opkg takes its lock, so a
+	# rollback in between can select the release it is removing. This check
+	# runs under the lock and refuses that case.
+	if [ "$NILRT_KERNEL_AUTOREMOVE" = 1 ] && [ -L "${KERNEL_IMAGETYPE}" ]; then
+		selected=`readlink -f "${KERNEL_IMAGETYPE}" 2>/dev/null`
+		this=`readlink -f "${KERNEL_IMAGETYPE}-${KERNEL_VERSION}" 2>/dev/null`
+		if [ -n "$selected" ] && [ "$selected" = "$this" ]; then
+			echo "Error: refusing to uninstall the selected boot kernel ${KERNEL_VERSION}."
+			exit 1
+		fi
+	fi
+
 	# Check that the current kernel image file (e.g. bzImage) is a symlink.
 	# Its target is the boot entry to keep, so it is staged below rather than
 	# written to the live 'kernel-versions' file.
@@ -333,7 +345,7 @@ python __anonymous() {
 # directory. The cleanup worker runs opkg from the boot directory, so resolve
 # them from the target root.
 cd "$D/" || exit 1
-link=`readlink ${KERNEL_IMAGEDEST}/${KERNEL_IMAGETYPE} 2>/dev/null`
+link=`readlink ${KERNEL_IMAGEDEST}/${KERNEL_IMAGETYPE} 2>/dev/null` || link=
 case "$link" in
 "${KERNEL_IMAGETYPE}-${KERNEL_VERSION}"|"./${KERNEL_IMAGETYPE}-${KERNEL_VERSION}"|"${KERNEL_IMAGEDEST}/${KERNEL_IMAGETYPE}-${KERNEL_VERSION}") ;;
 *) exit 0 ;;
