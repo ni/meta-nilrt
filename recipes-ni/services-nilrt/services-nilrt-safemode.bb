@@ -67,4 +67,6 @@ RDEPENDS:${PN} += "\
 	bash \
 	niacctbase \
 	services-nilrt \
+	util-linux-mount \
+	util-linux-umount \
 "

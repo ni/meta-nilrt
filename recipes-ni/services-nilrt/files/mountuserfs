@@ -8,6 +8,7 @@ shared_mount_point="/etc/natinst/share"
 volatile_mount_point="/var/volatile"
 var_natinst_dir="/var/local/natinst"
 webservices_dir="/var/local/natinst/webservices"
+recursive_unmount=no
 
 if [ -e /etc/init.d/mountutils ] ; then
 	# include common utilities
@@ -36,7 +37,21 @@ try_unmount_bind () {
 		return
 	fi
 	while mountpoint -q "$dir"; do
-		umount "$dir" || return
+		if [ "$recursive_unmount" = yes ]; then
+			resolved_root=$(readlink -f "$userfs_mount_point") || return
+			resolved_dir=$(readlink -f "$dir") || return
+			case "$resolved_dir" in
+				"$resolved_root"|"$resolved_root"/*) ;;
+				*)
+					echo "ERROR: $dir resolves outside $userfs_mount_point" >&2
+					return 1
+					;;
+			esac
+			mount --make-rprivate "$dir" || return
+			umount -R "$dir" || return
+		else
+			umount "$dir" || return
+		fi
 	done
 }
 
@@ -98,6 +113,10 @@ mount_userfs()
 
 unmount_userfs()
 {
+	if [ "$recursive_unmount" = yes ] && [ -L "$userfs_mount_point" ]; then
+		echo "ERROR: $userfs_mount_point is a symbolic link" >&2
+		return 1
+	fi
 	try_unmount_bind $userfs_mount_point/dev || return
 	try_unmount_bind $userfs_mount_point/proc || return
 	try_unmount_bind $userfs_mount_point/run || return
@@ -111,6 +130,7 @@ unmount_userfs()
 case "$1" in
 	start) mount_userfs || exit ;;
 	stop) unmount_userfs || exit ;;
+	stop-format) recursive_unmount=yes; unmount_userfs || exit ;;
 esac
 
 exit 0
