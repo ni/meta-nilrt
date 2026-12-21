@@ -21,6 +21,7 @@ NICONFIG_LABEL=niconfig
 
 CONFIGFS_DEV=
 ROOTFS_DEV=
+SYSTEMD_MOUNT_SERVICES_STOPPED=()
 
 # Current-boot keyslot: sealed to current-boot PCR state (no pcr_digest).
 # Added by _convert_to_luks to allow same-session re-open; refreshed by
@@ -188,12 +189,12 @@ function format_config()
 		local partition_label="boot-config"
 		local volume_number="3"
 		local volume_label="config"
-		format_ubi_volume "$partition_label" "$volume_number" "$volume_label"
+		format_ubi_volume "$partition_label" "$volume_number" "$volume_label" || return $?
 		;;
 	  ext4)
 		local volume_label="niconfig"
 		local -a options=()
-		mkfs.ext4 -q -F -I 256 -L "$volume_label" "${options[@]}" "$configfs_dev"
+		mkfs.ext4 -q -F -I 256 -L "$volume_label" "${options[@]}" "$configfs_dev" || return $?
 		;;
 	esac
 }
@@ -226,12 +227,12 @@ function format_rootfs()
 		local partition_label="root"
 		local volume_number="0"
 		local volume_label="rootfs"
-		format_ubi_volume "$partition_label" "$volume_number" "$volume_label"
+		format_ubi_volume "$partition_label" "$volume_number" "$volume_label" || return $?
 		;;
 	  ext4)
 		local volume_label="nirootfs"
 		local -a options=()
-		mkfs.ext4 -q -F -L "$volume_label" "${options[@]}" "$rootfs_dev"
+		mkfs.ext4 -q -F -L "$volume_label" "${options[@]}" "$rootfs_dev" || return $?
 		;;
 	esac
 
@@ -500,15 +501,100 @@ function _necessary_services_stop() {
 
 
 function _necessary_services_start() {
+	local ret=0 sshd_ret=0
+	_start_mount_services || ret=$?
 	if _sshd_uses_systemd; then
 		if [ -z "${SSHD_SYSTEMD_UNIT:-}" ]; then
-			SSHD_SYSTEMD_UNIT=$(_select_sshd_systemd_unit) || return
+			SSHD_SYSTEMD_UNIT=$(_select_sshd_systemd_unit) || sshd_ret=$?
 		fi
-		with_retry systemctl start "$SSHD_SYSTEMD_UNIT"
+		if [ "$sshd_ret" -eq 0 ]; then
+			with_retry systemctl start "$SSHD_SYSTEMD_UNIT" || sshd_ret=$?
+		fi
 	else
 		local sshd_init
-		sshd_init=$(_sshd_init_script)
-		with_retry "$sshd_init" start
+		sshd_init=$(_sshd_init_script) || sshd_ret=$?
+		if [ "$sshd_ret" -eq 0 ]; then
+			with_retry "$sshd_init" start || sshd_ret=$?
+		fi
+	fi
+	if [ "$ret" -ne 0 ]; then
+		return "$ret"
+	fi
+	return "$sshd_ret"
+}
+
+
+# Services with private mount namespaces can retain userfs after unmounting it.
+function _use_systemd_mount_quiescing() {
+	[ "${OSMODE:-}" = safemode ] && [ "$ARCH" = x86_64 ] &&
+		[ -d /run/systemd/system ]
+}
+
+
+function _stop_mount_services() {
+	local unit state
+	for unit in systemd-userdbd.service systemd-resolved.service \
+		systemd-timesyncd.service systemd-udevd.service systemd-logind.service
+	do
+		if state=$(systemctl is-active "$unit"); then
+			SYSTEMD_MOUNT_SERVICES_STOPPED+=("$unit")
+			systemctl stop "$unit" || {
+				echo "ERROR: Could not stop $unit" >&2
+				return 1
+			}
+		else
+			case "$state" in
+				inactive|failed|unknown) ;;
+				*)
+					echo "ERROR: Cannot determine state of $unit: $state" >&2
+					return 1
+					;;
+			esac
+		fi
+	done
+
+	for unit in "${SYSTEMD_MOUNT_SERVICES_STOPPED[@]}"; do
+		if state=$(systemctl is-active "$unit"); then
+			echo "ERROR: $unit restarted during unmount preparation" >&2
+			return 1
+		else
+			case "$state" in
+				inactive|failed) ;;
+				*)
+					echo "ERROR: Cannot verify state of $unit: $state" >&2
+					return 1
+					;;
+			esac
+		fi
+	done
+}
+
+
+function _start_mount_services() {
+	[ "${#SYSTEMD_MOUNT_SERVICES_STOPPED[@]}" -gt 0 ] || return 0
+	systemctl start "${SYSTEMD_MOUNT_SERVICES_STOPPED[@]}" || {
+		echo "ERROR: Could not restart mount services" >&2
+		return 1
+	}
+	SYSTEMD_MOUNT_SERVICES_STOPPED=()
+}
+
+
+function _verify_format_inhibitor() {
+	local inhibitors
+	[ -n "${FORMAT_INHIBITOR_PID:-}" ] || {
+		echo "ERROR: Format shutdown inhibitor PID is unavailable" >&2
+		return 1
+	}
+	inhibitors=$(LC_ALL=C systemd-inhibit --list --no-legend --no-pager) || {
+		echo "ERROR: Cannot list shutdown inhibitors" >&2
+		return 1
+	}
+	if ! awk -v pid="$FORMAT_INHIBITOR_PID" -v who="$BASENAME" \
+		'$1 == who && $4 == pid && $6 ~ /(^|:)shutdown(:|$)/ && $NF == "block" { found = 1 } END { exit !found }' \
+		<<< "$inhibitors"; then
+		echo "ERROR: Format shutdown inhibitor is not active" >&2
+		return 1
 	fi
 }
 
@@ -579,11 +665,33 @@ function _mount_volumes() {
 # Handle open crypto mappings as well.
 # Returns: 0 on success, nonzero on failure.
 function _unmount_volumes() {
+	local ret=0 mountuserfs_action=stop
+	if _use_systemd_mount_quiescing; then
+		mountuserfs_action=stop-format
+		_stop_mount_services || ret=$?
+	fi
+
 	# Unount volumes in reverse rcS.d order.
-	with_retry /etc/init.d/mountcompatibility stop || return $?
-	with_retry /etc/init.d/mountuserfs stop || return $?
-	with_retry /etc/init.d/populateconfig stop || return $?
-	with_retry /etc/init.d/mountconfig stop || return $?
+	if [ "$ret" -eq 0 ]; then
+		with_retry /etc/init.d/mountcompatibility stop || ret=$?
+	fi
+	if [ "$ret" -eq 0 ]; then
+		with_retry /etc/init.d/mountuserfs "$mountuserfs_action" || ret=$?
+	fi
+	if [ "$ret" -eq 0 ]; then
+		with_retry /etc/init.d/populateconfig stop || ret=$?
+	fi
+	if [ "$ret" -eq 0 ]; then
+		with_retry /etc/init.d/mountconfig stop || ret=$?
+	fi
+
+	if [ "$mountuserfs_action" = stop-format ]; then
+		_start_mount_services || { local rc=$?; [ "$ret" -ne 0 ] || ret=$rc; }
+		if [ "$ret" -eq 0 ]; then
+			_verify_format_inhibitor || ret=$?
+		fi
+	fi
+	[ "$ret" -eq 0 ] || return "$ret"
 
 	# Close open crypto mappings
 	if type cryptsetup >/dev/null 2>&1; then

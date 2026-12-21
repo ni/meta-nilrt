@@ -76,6 +76,7 @@ case "$MODE" in
 		if [ "$OSMODE" != restore ] && [ -d /run/systemd/system ]; then
 			source /usr/share/ni-shutdown-guard/inhibit-shutdown.sh || exit "${EXITCODES[IMPORT_ERROR]}"
 			inhibit_shutdown "$@"
+			FORMAT_INHIBITOR_PID=$PPID
 		fi
 		format_rootfs_or_userfs
 	;;

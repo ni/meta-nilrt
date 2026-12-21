@@ -100,9 +100,10 @@ function with_retry() {
 	for attemptItr in $(seq 1 "$COMMAND_RETRY_COUNT"); do
 		if "$@"; then
 			return 0
+		else
+			local rc=$?
 		fi
 
-		local rc=$?
 		echo "$* failed with $rc (attempt $attemptItr)" >&2
 		sleep "$COMMAND_RETRY_SLEEP"
 	done
