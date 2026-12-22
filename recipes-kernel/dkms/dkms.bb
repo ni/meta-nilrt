@@ -27,9 +27,12 @@ do_compile[noexec] = "1"
 
 
 do_install() {
-	oe_runmake install DESTDIR=${D} SBIN=${sbindir} LIBDIR=${libdir}/dkms MODDIR=${nonarch_base_libdir}/modules
+	oe_runmake install DESTDIR=${D} SBIN=${sbindir} LIBDIR=${libdir}/dkms MODDIR=${nonarch_base_libdir}/modules KCONF=${sysconfdir}/kernel
 	install -Dm 0755 dkms_common.postinst ${D}${libdir}/dkms/common.postinst
 	install -Dm 0755 dkms_autoinstaller ${D}${libdir}/dkms/dkms_autoinstaller
+	install -Dm 0755 debian_kernel_install.d ${D}${sysconfdir}/kernel/install.d/40-dkms.install
+	install -Dm 0755 debian_kernel_postinst.d ${D}${sysconfdir}/kernel/postinst.d/dkms
+	install -Dm 0755 debian_kernel_prerm.d ${D}${sysconfdir}/kernel/prerm.d/dkms
 }
 
 INSANE_SKIP:${PN} += "dev-deps"
