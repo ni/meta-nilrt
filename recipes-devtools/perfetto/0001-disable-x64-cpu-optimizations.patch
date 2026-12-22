@@ -1,0 +1,15 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] Disable Perfetto x64 CPU optimizations for NI Linux RT
+
+Upstream-Status: Inappropriate [NI Linux RT CPU baseline]
+---
+diff --git a/gn/perfetto.gni b/gn/perfetto.gni
+--- a/gn/perfetto.gni
++++ b/gn/perfetto.gni
+@@ -260,3 +260,3 @@
+-  enable_perfetto_x64_cpu_opt =
+-      current_cpu == "x64" && is_linux && !is_wasm &&
+-      perfetto_build_standalone && !is_perfetto_build_generator
++  # NI Linux RT targets the core2-64 CPU baseline.
++  # Some cRIO CPUs don't support BMI2 or AVX2.
++  enable_perfetto_x64_cpu_opt = false
